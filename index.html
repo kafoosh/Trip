@@ -521,11 +521,8 @@
     .stop-name{ font-size:16px; }
     .stop-desc{ font-size:13.5px; }
     .stop-controls{ gap:6px; }
-    .stop-controls button{
-      width:40px; height:40px;
-      font-size:14px;
-    }
-    .drag-handle{ font-size:20px; padding:6px 0; }
+    /* Extra specificity: the base .drag-handle rule is declared later in the sheet. */
+    .stop-controls .drag-handle{ font-size:22px; width:44px; min-height:44px; }
     .stop-number{ width:26px; height:26px; font-size:12.5px; }
 
     /* Manage row: stack so the select isn't cramped */
@@ -613,24 +610,26 @@
     gap:2px;
     justify-content:center;
   }
-  .stop-controls button{
-    width:26px;height:22px;
-    border:1px solid var(--line);
-    background:var(--paper-card);
-    border-radius:6px;
-    cursor:pointer;
-    font-size:11px;
-    color:var(--ink);
-    line-height:1;
-  }
-  .stop-controls button:hover{background:var(--gold);color:#fff;border-color:var(--gold);}
-  .stop-controls button:disabled{opacity:.25;cursor:default;}
   .drag-handle{
     cursor:grab;
-    font-size:14px;
+    font-size:16px;
     color:var(--ink-soft);
-    padding:2px 0;
+    /* Now the only reorder affordance, so give it a real hit area. */
+    width:30px; min-height:36px;
+    display:flex; align-items:center; justify-content:center;
+    border-radius:6px;
+    line-height:1;
     user-select:none;
+    -webkit-user-select:none;
+  }
+  .drag-handle:hover{background:var(--paper-card);color:var(--ink);}
+  .drag-handle:active{cursor:grabbing;}
+  .drag-handle:focus-visible{outline:2px solid var(--gold);outline-offset:1px;}
+
+  /* The card is clickable, but its text must still be selectable. */
+  .stop-name, .stop-desc, .stop-time-row{
+    user-select:text;
+    -webkit-user-select:text;
   }
 
   .travel-connector{
@@ -769,7 +768,6 @@
   .modal-tags{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;}
   .modal-text{font-size:14.5px; line-height:1.6; color:var(--ink); white-space:pre-line;}
   .stop-card{cursor:pointer;}
-  .stop-controls button, .drag-handle{cursor:pointer;}
 </style>
 </head>
 <body>
@@ -777,7 +775,7 @@
 <header class="hero">
   <div class="eyebrow">A Ten Day Itinerary</div>
   <h1 class="title"><span class="accent-rome">Rome</span> <span class="accent-and">&amp;</span> <span class="accent-venice">Venice</span></h1>
-  <p class="hero-sub">Ancient ruins, Renaissance altars, and two very different games of hide-and-seek — Assassin's Creed &amp; Angels &amp; Demons, folded into a real trip. Drag by the ⠿ handle, tap the arrows, or hit reset — every reorder redraws the map and recalculates your day.</p>
+  <p class="hero-sub">Ancient ruins, Renaissance altars, and two very different games of hide-and-seek — Assassin's Creed &amp; Angels &amp; Demons, folded into a real trip. Drag by the ⠿ handle or hit reset — every reorder redraws the map and recalculates your day.</p>
   <div class="hero-hotels">
     <div class="hotel-chip rome"><span class="dot"></span> The Tribune, JdV by Hyatt · Rome</div>
     <div class="hotel-chip venice"><span class="dot"></span> AC Hotel Venezia or JW Marriott · Venice — pick per day below</div>
@@ -1638,7 +1636,9 @@ function renderScheduleList(day, sched){
     const s = row.stop;
     const card = document.createElement('div');
     card.className = 'stop-card' + (s.cat === 'travel' || s.cat === 'boat' ? ' travel-row' : '');
-    card.draggable = true;
+    // Not draggable by default, so pressing and dragging over the card selects text
+    // instead of starting a reorder. The ⠿ handle flips this on just for its own drag.
+    card.draggable = false;
     card.dataset.id = s.id;
 
     const hasMapPin = s.lat != null && s.lng != null;
@@ -1679,15 +1679,9 @@ function renderScheduleList(day, sched){
         ${manageHtml ? `<div class="manage-row">${manageHtml}</div>` : ''}
       </div>
       <div class="stop-controls">
-        <span class="drag-handle" title="Drag to reorder" role="button" tabindex="0" aria-label="Drag to reorder ${s.name}">⠿</span>
-        <button class="move-up" title="Move earlier" aria-label="Move ${s.name} earlier">▲</button>
-        <button class="move-down" title="Move later" aria-label="Move ${s.name} later">▼</button>
+        <span class="drag-handle" title="Drag to reorder (or focus and press ↑ / ↓)" role="button" tabindex="0" aria-label="Reorder ${s.name}: drag, or press arrow up and arrow down">⠿</span>
       </div>
     `;
-
-    card.querySelector('.move-up').addEventListener('click', (e) => { e.stopPropagation(); moveStop(day, s.id, -1); });
-    card.querySelector('.move-down').addEventListener('click', (e) => { e.stopPropagation(); moveStop(day, s.id, 1); });
-    card.querySelector('.drag-handle').addEventListener('click', (e) => e.stopPropagation());
 
     if(movable){
       const sel = card.querySelector('.move-to-day');
@@ -1701,7 +1695,13 @@ function renderScheduleList(day, sched){
       binBtn.addEventListener('click', (e) => { e.stopPropagation(); removeToBin(day, s.id); });
     }
 
-    card.addEventListener('click', () => openModal(day, s, row));
+    card.addEventListener('click', (e) => {
+      // Don't hijack a text selection the visitor just made inside this card.
+      const sel = window.getSelection();
+      if(sel && !sel.isCollapsed && sel.toString().trim() && card.contains(sel.anchorNode)) return;
+      if(e.target.closest('.drag-handle')) return;
+      openModal(day, s, row);
+    });
     card.setAttribute('tabindex', '0');
     card.setAttribute('role', 'button');
     card.setAttribute('aria-label', 'View details for ' + s.name);
@@ -1720,6 +1720,7 @@ function renderScheduleList(day, sched){
       e.dataTransfer.effectAllowed = 'move';
     });
     card.addEventListener('dragend', () => {
+      card.draggable = false;
       card.classList.remove('dragging');
       document.querySelectorAll('.stop-card').forEach(c => c.classList.remove('drop-before','drop-after'));
     });
@@ -1742,8 +1743,27 @@ function renderScheduleList(day, sched){
       card.classList.remove('drop-before','drop-after');
     });
 
-    // --- Touch drag (HTML5 drag events don't fire on touch devices) ---
     const handle = card.querySelector('.drag-handle');
+    handle.addEventListener('click', (e) => e.stopPropagation());
+
+    // --- Mouse drag: arm the card only while the handle itself is held ---
+    // (a press that never becomes a drag is disarmed by the global mouseup below)
+    handle.addEventListener('mousedown', () => { card.draggable = true; });
+    handle.addEventListener('mouseup', () => { card.draggable = false; });
+
+    // --- Keyboard reorder, replacing the old ▲ / ▼ buttons ---
+    handle.addEventListener('keydown', (e) => {
+      if(e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const id = s.id;
+      moveStop(day, id, e.key === 'ArrowUp' ? -1 : 1);
+      // The list is rebuilt by moveStop, so re-focus the handle on the card's new node.
+      const moved = document.querySelector(`.stop-card[data-id="${id}"] .drag-handle`);
+      if(moved) moved.focus();
+    });
+
+    // --- Touch drag (HTML5 drag events don't fire on touch devices) ---
     handle.addEventListener('pointerdown', (ev) => {
       if(ev.pointerType === 'mouse') return; // desktop keeps native HTML5 drag
       ev.preventDefault();
@@ -1794,12 +1814,6 @@ function renderScheduleList(day, sched){
     list.appendChild(conn);
   }
 
-  // disable up/down at the ends
-  const cards = list.querySelectorAll('.stop-card');
-  if(cards.length){
-    cards[0].querySelector('.move-up').disabled = true;
-    cards[cards.length-1].querySelector('.move-down').disabled = true;
-  }
 }
 
 function moveStop(day, id, delta){
@@ -2048,7 +2062,7 @@ function renderInfo(){
     </div>
     <div class="infocard">
       <h3>How to use this page</h3>
-      <p>Drag a stop card (desktop) or use the ▲▼ buttons (any device) to reorder a day. "Move to…" reassigns a stop to a different day; 🗑 sends it to the Bin tab, where you can restore it anywhere. "✨ Optimize route" reorders a day's stops to minimize walking distance. Use "↺ Undo" (top of page) to step back through your last ~30 changes.</p>
+      <p>Reorder a day by dragging a stop card with its ⠿ handle (on the right of the card) — dragging anywhere else just selects text, so you can copy a name or description. Keyboard: focus the handle and press ↑ or ↓. "Move to…" reassigns a stop to a different day; 🗑 sends it to the Bin tab, where you can restore it anywhere. "✨ Optimize route" reorders a day's stops to minimize walking distance. Use "↺ Undo" (top of page) to step back through your last ~30 changes.</p>
     </div>
     <div class="infocard">
       <h3>Your changes are saved automatically</h3>
@@ -2320,6 +2334,13 @@ document.getElementById('btn-view-bin').addEventListener('click', () => setView(
 document.getElementById('btn-view-optional').addEventListener('click', () => setView('optional'));
 document.getElementById('btn-view-info').addEventListener('click', () => setView('info'));
 document.getElementById('undo-btn').addEventListener('click', undo);
+
+// Cards are armed for dragging only while their ⠿ handle is held. If the press ends
+// anywhere else (or never became a drag) they must be disarmed, or the card would stay
+// draggable and swallow the next text selection. Registered once, not per card.
+document.addEventListener('mouseup', () => {
+  document.querySelectorAll('.stop-card[draggable="true"]').forEach(c => { c.draggable = false; });
+});
 
 function renderAll(){
   renderTabs();
