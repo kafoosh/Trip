@@ -598,7 +598,7 @@
   </section>
 
   <footer>
-    Coordinates are approximate for trip-planning purposes, not survey-accurate. Walking times are estimated from straight-line distance, not routed streets — treat as ballpark. Swap in your own photos by replacing the <code>.stop-illustration</code> block for any stop with an <code>&lt;img&gt;</code> tag once you have real trip pictures.
+    Coordinates are approximate for trip-planning purposes, not survey-accurate. Travel times use straight-line distance adjusted by a city-specific "circuity factor" (Venice 1.5×, Rome 1.3×) to approximate real street/canal detours — still an estimate, not a routed path, but noticeably closer than raw as-the-crow-flies distance. Swap in your own photos by replacing the <code>.stop-illustration</code> block for any stop with an <code>&lt;img&gt;</code> tag once you have real trip pictures.
   </footer>
 </div>
 
@@ -1062,12 +1062,6 @@ function haversineKm(lat1, lon1, lat2, lon2){
   const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
 }
-function walkMinutes(lat1, lon1, lat2, lon2){
-  const km = haversineKm(lat1, lon1, lat2, lon2);
-  let mins = (km / 4.2) * 60;
-  mins = Math.max(5, Math.round(mins / 5) * 5);
-  return mins;
-}
 function parseTime(str){
   const [h,m] = str.split(':').map(Number);
   return h * 60 + m;
@@ -1108,20 +1102,29 @@ function taxiMinutes(km){
 function transferInfo(a, b, city){
   // a/b are {lat,lng, __hotel?:bool}. Returns {minutes, mode}.
   const hotel = getActiveHotel(city);
-  const km = haversineKm(a.lat, a.lng, b.lat, b.lng);
+  const rawKm = haversineKm(a.lat, a.lng, b.lat, b.lng);
   const involvesHotel = a.__hotel || b.__hotel;
 
   if(involvesHotel && hotel.mode === 'boat'){
-    return { minutes: boatMinutes(km), mode: 'boat' };
+    return { minutes: boatMinutes(rawKm), mode: 'boat' };
   }
-  if(km <= 1.8){
-    const mins = Math.max(5, Math.round((km / 4.2 * 60) / 5) * 5);
+
+  // Straight-line distance undercounts real walking distance — Venice especially,
+  // since canals and the lack of a grid force constant detours. These multipliers
+  // are a calibrated approximation of that "circuity", not a routed path.
+  const WALK_CIRCUITY = city === 'venice' ? 1.5 : 1.3;
+  const VEHICLE_CIRCUITY = 1.15; // main roads/canals are more direct than pedestrian alleys
+
+  const walkKm = rawKm * WALK_CIRCUITY;
+  if(walkKm <= 2.2){
+    const mins = Math.max(5, Math.round((walkKm / 4.5 * 60) / 5) * 5);
     return { minutes: mins, mode: 'walk' };
   }
+  const vehicleKm = rawKm * VEHICLE_CIRCUITY;
   if(city === 'venice'){
-    return { minutes: boatMinutes(km), mode: 'vaporetto' };
+    return { minutes: boatMinutes(vehicleKm), mode: 'vaporetto' };
   }
-  return { minutes: taxiMinutes(km), mode: 'taxi' };
+  return { minutes: taxiMinutes(vehicleKm), mode: 'taxi' };
 }
 
 function computeSchedule(day){
