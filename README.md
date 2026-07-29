@@ -1,4 +1,4 @@
-[README.md](https://github.com/user-attachments/files/30498453/README.md)
+[README.md](https://github.com/user-attachments/files/30501081/README.md)
 # Rome & Venice Trip Site
 
 A single-file interactive itinerary for a 10-day Rome + Venice trip. No build step, no dependencies to install — it's one `index.html` with everything inline, plus a few reference documents for planning offline.
@@ -28,6 +28,7 @@ A single-file interactive itinerary for a 10-day Rome + Venice trip. No build st
 - **Default stop order is walking-optimized**, not just thematically grouped. Meal stops (and, on the Murano/Burano day, the vaporetto legs) stay anchored in their original sequence — you won't get sent to dinner in the middle of the afternoon — but the sightseeing stops between meals were re-sequenced using an exact shortest-path search (brute-force over each meal-to-meal segment, which is small enough to solve exactly rather than approximately). Most days shortened by roughly 5–13%; a few were already optimal and are unchanged.
 - **✨ Optimize route**: re-runs a nearest-neighbor version of that same logic on demand — handy after you've used Add Location, Bin, or Move to… on a day, since those can leave a day's order geographically messy again.
 - **🗑 Bin + Move to…**: remove a stop to the **Bin** tab (restorable to any day), or move it directly to another day. Hotel check-ins and travel/ferry legs are excluded — those stay structural.
+- **Optional tab**: a catalog of niche spots not included on any day by default (Centrale Montemartini, San Clemente Basilica, Quartiere Coppedè, Scuola Grande di San Rocco, Palazzo Grimani, the Murano glass museum and Burano lace museum, Squero di San Trovaso, Isola di San Michele, Torcello). Each lists a recommended day and a one-line reason; pick a day from the dropdown (defaults to the recommendation) and hit "+ Add" to fold it into that day's schedule.
 - **+ Add location**: add a custom stop to any day — name, category, duration, coordinates (typed in manually; there's no geocoding built in — right-click a spot on Google Maps and copy the coordinates it shows), description, optional longer history/trivia text, optional photo URL, and optional AC/A&D tags.
 - **↺ Undo**: steps back through your last ~30 changes.
 - **Travel mode labeling**: 🚶 walk for short hops, 🚕 taxi/metro for longer Rome hops, 🚤 vaporetto for longer Venice hops, 🚤 boat shuttle specifically for JW Marriott (forced regardless of distance).
