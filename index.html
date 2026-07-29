@@ -343,21 +343,6 @@
   .bin-row .stop-illustration{background:linear-gradient(155deg, var(--gold), #8a6414);}
   .bin-row .manage-row{margin-top:0;}
 
-  .sync-form{
-    display:grid;
-    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
-    gap:8px;
-    margin-top:10px;
-  }
-  .sync-form input{
-    font-family:'IBM Plex Mono', monospace;
-    font-size:12px;
-    padding:8px 10px;
-    border-radius:8px;
-    border:1px solid var(--line);
-    background:#fff;
-    color:var(--ink);
-  }
 
   .add-location-form{ display:flex; flex-direction:column; gap:12px; margin-top:14px; }
   .add-location-form label{
@@ -538,8 +523,6 @@
     .bin-row .restore-btn{ min-height:40px; padding:8px 16px; }
 
     .infogrid{ padding:16px 16px 22px; grid-template-columns:1fr; gap:12px; }
-    .sync-form{ grid-template-columns:1fr; }
-    .sync-form input{ min-height:44px; }
 
     /* Modals: full-height sheet feel */
     .modal-overlay{ padding:0; align-items:flex-end; }
@@ -1220,7 +1203,6 @@ const DEFAULT_ORDERS = {};
 DAYS.forEach(d => { DEFAULT_ORDERS[d.id] = d.stops.map(s => s.id); });
 
 const STORAGE_KEY = 'romeVeniceTrip_v3';
-const GITHUB_CONFIG_KEY = 'romeVeniceTrip_githubConfig';
 
 const state = {
   currentDayIndex: 0,
@@ -1231,103 +1213,7 @@ const state = {
   undoStack: [], // array of {orders, bin} snapshots, most recent last
   customCounter: 0,
   mobilePane: 'list',
-  github: { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null },
 };
-
-function utf8ToBase64(str){ return btoa(unescape(encodeURIComponent(str))); }
-function base64ToUtf8(str){ return decodeURIComponent(escape(atob(str.replace(/\n/g,'')))); }
-
-function loadGithubConfig(){
-  try{
-    const raw = localStorage.getItem(GITHUB_CONFIG_KEY);
-    if(raw){
-      const cfg = JSON.parse(raw);
-      Object.assign(state.github, cfg);
-    }
-  } catch(e){ /* ignore */ }
-}
-function saveGithubConfig(){
-  const { owner, repo, branch, path, token } = state.github;
-  try{ localStorage.setItem(GITHUB_CONFIG_KEY, JSON.stringify({ owner, repo, branch, path, token })); } catch(e){}
-}
-function githubConfigured(){
-  return !!(state.github.owner && state.github.repo && state.github.token);
-}
-
-async function fetchRemoteState(){
-  if(!githubConfigured()) return;
-  const { owner, repo, branch, path, token } = state.github;
-  try{
-    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}?ref=${branch}`, {
-      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json' }
-    });
-    if(res.status === 404){
-      state.github.status = 'connected'; state.github.error = null;
-      return; // no remote file yet — first save will create it
-    }
-    if(!res.ok){ throw new Error('GitHub GET failed: ' + res.status); }
-    const data = await res.json();
-    state.github.sha = data.sha;
-    const parsed = JSON.parse(base64ToUtf8(data.content));
-    if(parsed.orders) Object.assign(state.orders, parsed.orders);
-    if(Array.isArray(parsed.bin)) state.bin = parsed.bin;
-    if(parsed.selectedVeniceHotel && HOTELS[parsed.selectedVeniceHotel]) state.selectedVeniceHotel = parsed.selectedVeniceHotel;
-    if(parsed.customStops) Object.assign(STOPS_BY_ID, parsed.customStops);
-    if(typeof parsed.customCounter === 'number') state.customCounter = parsed.customCounter;
-    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
-  } catch(e){
-    state.github.status = 'error'; state.github.error = e.message || String(e);
-  }
-}
-
-let syncTimer = null;
-function scheduleGithubSync(){
-  if(!githubConfigured()) return;
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(pushRemoteState, 1200);
-}
-async function pushRemoteState(){
-  if(!githubConfigured()) return;
-  const { owner, repo, branch, path, token } = state.github;
-  const customStops = {};
-  Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
-  const payload = JSON.stringify({
-    orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
-    customStops, customCounter: state.customCounter
-  }, null, 2);
-  try{
-    const body = {
-      message: 'Update trip state — ' + new Date().toISOString(),
-      content: utf8ToBase64(payload),
-      branch
-    };
-    if(state.github.sha) body.sha = state.github.sha;
-    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`, {
-      method: 'PUT',
-      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    if(!res.ok){
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error('GitHub PUT failed: ' + res.status + (errBody.message ? ' — ' + errBody.message : ''));
-    }
-    const data = await res.json();
-    state.github.sha = data.content.sha;
-    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
-  } catch(e){
-    state.github.status = 'error'; state.github.error = e.message || String(e);
-  }
-  updateSyncStatusUI();
-}
-function updateSyncStatusUI(){
-  const el = document.getElementById('sync-status');
-  if(!el) return;
-  if(!githubConfigured()){ el.textContent = 'Not connected.'; return; }
-  if(state.github.status === 'error'){ el.textContent = 'Error: ' + state.github.error; el.style.color = '#b23'; return; }
-  el.style.color = '';
-  const t = state.github.lastSync ? new Date(state.github.lastSync).toLocaleTimeString() : 'never yet';
-  el.textContent = 'Connected — last synced ' + t + '.';
-}
 
 function loadState(){
   DAYS.forEach(d => { state.orders[d.id] = DEFAULT_ORDERS[d.id].slice(); });
@@ -1375,7 +1261,6 @@ function saveState(){
       customStops, customCounter: state.customCounter
     }));
   } catch(e){ console.warn('Could not save trip state', e); }
-  scheduleGithubSync();
 }
 function pushUndo(){
   state.undoStack.push(JSON.parse(JSON.stringify({ orders: state.orders, bin: state.bin })));
@@ -2121,62 +2006,12 @@ function renderInfo(){
     </div>
     <div class="infocard">
       <h3>Your changes are saved automatically</h3>
-      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. It does <b>not</b> sync between devices or browsers on its own — see "Site-wide sync" below to fix that.</p>
+      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. It does <b>not</b> sync between devices or browsers on its own.</p>
       <button class="reset-btn" id="reset-all-btn" style="margin-top:8px;">Reset entire trip to default</button>
-    </div>
-    <div class="infocard" style="grid-column:1/-1;">
-      <h3>Site-wide sync (GitHub)</h3>
-      <p>Since this is a single-user site, changes can be written straight back into your GitHub repo — the canonical copy lives in a small <code>trip-state.json</code> file alongside <code>index.html</code>, and every device that loads the site with sync configured will read and write the same file. GitHub Pages will show the update within a minute or two of each save.</p>
-      <p><b>Security note:</b> the token below is stored only in this browser's local storage and used only to call GitHub's API directly from your browser — it never touches any third-party server. Still, use a <b>fine-grained</b> personal access token scoped to <i>only this one repo</i> with <i>Contents: read and write</i> permission — not a broad classic token. Anyone with access to this browser (or its local storage) could use the token, so don't set this up on a shared or public device.</p>
-      <div class="sync-form">
-        <input type="text" id="gh-owner" placeholder="GitHub username" />
-        <input type="text" id="gh-repo" placeholder="Repo name" />
-        <input type="text" id="gh-branch" placeholder="Branch (default: main)" />
-        <input type="text" id="gh-path" placeholder="File path (default: trip-state.json)" />
-        <input type="password" id="gh-token" placeholder="Fine-grained personal access token" />
-      </div>
-      <button class="reset-btn" id="gh-save-btn" style="margin-top:8px;">Save & connect</button>
-      <button class="reset-btn" id="gh-sync-now-btn" style="margin-top:8px;">Sync now</button>
-      <button class="reset-btn" id="gh-disconnect-btn" style="margin-top:8px;">Disconnect</button>
-      <p id="sync-status" style="margin-top:8px; font-family:'IBM Plex Mono', monospace; font-size:12px;">Not connected.</p>
     </div>
   `;
 
   document.getElementById('reset-all-btn').addEventListener('click', resetEntireTrip);
-
-  document.getElementById('gh-owner').value = state.github.owner;
-  document.getElementById('gh-repo').value = state.github.repo;
-  document.getElementById('gh-branch').value = state.github.branch;
-  document.getElementById('gh-path').value = state.github.path;
-  document.getElementById('gh-token').value = state.github.token;
-  updateSyncStatusUI();
-
-  document.getElementById('gh-save-btn').addEventListener('click', async () => {
-    state.github.owner = document.getElementById('gh-owner').value.trim();
-    state.github.repo = document.getElementById('gh-repo').value.trim();
-    state.github.branch = document.getElementById('gh-branch').value.trim() || 'main';
-    state.github.path = document.getElementById('gh-path').value.trim() || 'trip-state.json';
-    state.github.token = document.getElementById('gh-token').value.trim();
-    saveGithubConfig();
-    document.getElementById('sync-status').textContent = 'Connecting…';
-    await fetchRemoteState();
-    renderAll();
-    updateSyncStatusUI();
-  });
-  document.getElementById('gh-sync-now-btn').addEventListener('click', async () => {
-    document.getElementById('sync-status').textContent = 'Syncing…';
-    await pushRemoteState();
-  });
-  document.getElementById('gh-disconnect-btn').addEventListener('click', () => {
-    state.github = { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null };
-    localStorage.removeItem(GITHUB_CONFIG_KEY);
-    document.getElementById('gh-owner').value = '';
-    document.getElementById('gh-repo').value = '';
-    document.getElementById('gh-branch').value = '';
-    document.getElementById('gh-path').value = '';
-    document.getElementById('gh-token').value = '';
-    updateSyncStatusUI();
-  });
 }
 
 /* =========================================================
@@ -2409,10 +2244,6 @@ function renderAll(){
 
 async function init(){
   loadState();
-  loadGithubConfig();
-  if(githubConfigured()){
-    await fetchRemoteState();
-  }
   renderAll();
   renderInfo();
 }
