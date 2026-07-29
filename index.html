@@ -927,6 +927,9 @@ const DAYS = [
 {id:'r1-2', name:'Wander Trastevere', cat:'landmark', dur:150, lat:41.8899, lng:12.4694, img:'https://www.neverendingvoyage.com/wp-content/uploads/2019/07/trastevere-rome-10.jpg',
     desc:'Rome\u2019s most atmospheric neighborhood — cobbled lanes and ivy-covered facades that give the city its postcard evening light.', detail:'The name comes from Latin trans Tiberim, ‘across the Tiber’ — for centuries this was Rome’s working-class, immigrant neighborhood, kept apart from the grand imperial city across the river. Its tangle of medieval streets survived largely untouched by later redevelopment, which is why it still feels like the Rome of centuries ago — a look prized by countless film crews shooting “classic Rome” scenes here.', tags:[]},
   
+{id:'r1-5', name:'Walk around Tiber Island', cat:'landmark', dur:40, lat:41.8906, lng:12.4778, img:'https://commons.wikimedia.org/wiki/Special:FilePath/Ponte_Cestio%2C_Isola_Tiberina%2C_Roma.jpg?width=1200',
+    desc:'A short loop around the little boat-shaped island in the Tiber, two bridges and five minutes from Trastevere — and the Assassins’ hideout in Assassin’s Creed: Brotherhood.', detail:'The ancient Romans faced the island in travertine so it would look like a ship, with an obelisk for a mast; part of the carved “prow” still juts out at the downstream end. A temple to Aesculapius, god of medicine, was founded here in 291 BC after a plague, and the island has never stopped being a place of healing — the Fatebenefratelli hospital has stood on it since 1584, and during the German occupation of Rome its doctors invented a fake, horrifying-sounding illness called “Syndrome K” to hide Jewish refugees in a quarantine ward the Nazis would not enter. Ponte Fabricio, the bridge to the Ghetto side, has carried traffic continuously since 62 BC.', tags:['ac']},
+
 {id:'r1-4', name:'Dinner — Da Enzo al 29', cat:'food', dur:90, lat:41.8886, lng:12.4701, img:'https://gloobles.com/storage/10614/conversions/Qf8AdprNAr8cB1GJseNhMxZhtXon2P-metaZW56bzIuanBn--large.webp',
     desc:'Classic small Roman trattoria in Trastevere. Reservation recommended, it books fast. Budget alt: Ai Marmi. Splurge alt: Zia (Michelin-starred).', tags:[]},
 ]},
@@ -1339,6 +1342,29 @@ function loadState(){
       if(typeof saved.customCounter === 'number') state.customCounter = saved.customCounter;
     }
   } catch(e){ console.warn('Could not load saved trip state', e); }
+
+  // A stop added to the itinerary after a visitor last saved isn't in their stored
+  // order, and isn't in the bin either — without this it would simply never appear.
+  // Splice any genuinely missing stop into its default day, next to whichever
+  // default-order neighbour is still there, leaving the visitor's own reordering
+  // alone. "Missing" has to mean missing from EVERY day and the bin, or a stop the
+  // visitor moved to another day would be duplicated back into its original one.
+  const placed = new Set(state.bin);
+  DAYS.forEach(d => (state.orders[d.id] || []).forEach(id => placed.add(id)));
+  DAYS.forEach(d => {
+    const order = state.orders[d.id] || (state.orders[d.id] = []);
+    const defaults = DEFAULT_ORDERS[d.id];
+    defaults.forEach((id, defaultIdx) => {
+      if(placed.has(id)) return;
+      let insertAt = order.length;
+      for(let i = defaultIdx - 1; i >= 0; i--){
+        const prevIdx = order.indexOf(defaults[i]);
+        if(prevIdx !== -1){ insertAt = prevIdx + 1; break; }
+      }
+      order.splice(insertAt, 0, id);
+      placed.add(id);
+    });
+  });
 }
 function saveState(){
   try{
