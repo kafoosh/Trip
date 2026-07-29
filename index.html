@@ -571,6 +571,7 @@
   <div class="toplinks">
     <button id="btn-view-days" class="active">Day by Day</button>
     <button id="btn-view-bin">Bin</button>
+    <button id="btn-view-optional">Optional</button>
     <button id="btn-view-info">Trip Info</button>
     <button id="undo-btn" title="Undo last change" disabled>↺ Undo</button>
   </div>
@@ -587,6 +588,16 @@
     <div class="daypanel" style="margin-top:22px;">
       <div class="daypanel-head"><h2>Bin</h2></div>
       <div id="bin-list" class="bin-list"></div>
+    </div>
+  </section>
+
+  <section id="view-optional" class="hidden">
+    <div class="daypanel" style="margin-top:22px;">
+      <div class="daypanel-head">
+        <h2>Optional</h2>
+        <span style="font-family:'IBM Plex Mono', monospace; font-size:12px; color:var(--ink-soft);">Niche spots, not on any day by default</span>
+      </div>
+      <div id="optional-list" class="bin-list"></div>
     </div>
   </section>
 
@@ -745,48 +756,81 @@ const DAYS = [
 {id:'r4-2', name:'Doria Pamphilj Gallery', cat:'museum', dur:75, lat:41.8975, lng:12.4816, img:'https://cdn.getyourguide.com/image/format=auto,fit=crop,gravity=auto,quality=60,width=375,height=375,dpr=2/tour_img/a464c6cf22623721d207afc2cab6e634872c82ef26edc46c8b899121651b8c3e.jpg',
     desc:'A private noble family\u2019s art collection that rivals the Vatican\u2019s, minus the crowds. Closed Wednesdays.', detail:'Still privately owned by the Doria Pamphilj family, who live in part of the palace today. Its most famous painting is Velázquez\'s 1650 portrait of Pope Innocent X, notoriously unflattering — the pope reportedly complained it was “too real.” Francis Bacon later obsessively reworked the image in his own “Screaming Pope” series.', tags:[]},
   
+  
 {id:'r4-1', name:'Pantheon', cat:'landmark', dur:45, lat:41.8986, lng:12.4769, img:'https://ik.imagekit.io/travalot/development/resources/attachments/2026/3/28/02b722e0-42e0-11f1-bfe2-8bcedebd6fff.jpg?tr=w-1600,h-1067,c-at_max:f-webp:q-85',
     desc:'Ancient Rome\u2019s best-preserved building, capped by the largest unreinforced concrete dome ever built. A red-herring "first altar" in Angels & Demons.', detail:'Its dome is still the largest unreinforced concrete dome in the world, nearly 1,900 years after it was built. The 8-meter oculus at the top is the building\'s only light source and has never been covered — rain falls straight through onto a slightly sloped, drained floor. Continuous use since antiquity (first as a temple, then as a church since the 7th century) is largely why it survived intact while other ancient buildings were stripped for materials.', tags:['ad']},
+  
   
 {id:'r4-3', name:'Piazza Navona', cat:'landmark', dur:45, lat:41.8992, lng:12.4731, img:'https://www.italyrometour.com/wp-content/uploads/2024/05/four-rivers-fountain-in-rome.jpeg',
     desc:'Built over an ancient stadium; centerpiece is Bernini\u2019s Fountain of the Four Rivers — Angels & Demons\u2019 "Altar of Water."', detail:'Built directly over the ruins of the 1st-century Stadium of Domitian, which explains the piazza\'s long, oval shape — you\'re standing in the footprint of an ancient running track. Bernini\'s Fountain of the Four Rivers personifies the Nile, Ganges, Danube, and Río de la Plata, representing four continents known to Europeans at the time.', tags:['ad']},
   
+  
 {id:'r4-4', name:'Lunch — Cul de Sac', cat:'food', dur:60, lat:41.8990, lng:12.4725,
     desc:'Wine bar with a full menu just off the piazza.', tags:[]},
+  
+  
+{id:'r4-9', name:'Eclectica (magic shop)', cat:'shop', dur:25, lat:41.8995, lng:12.4758,
+    desc:'An old-world magic and curiosity shop near the Pantheon, packed with tricks, antiques, and oddities — the kind of place that swallows twenty minutes without you noticing.', img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0d/87/c7/6f/img-20161103-185050-largejpg.jpg?w=1400&h=800&s=1', detail:'Beyond selling magic tricks, Eclectica runs magic classes and has built a loyal following among magic hobbyists visiting Rome. It\'s an easy add-on since it\'s only a couple of minutes\' walk from the Pantheon itself.', tags:[]},
+  
+  
+{id:'r4-11', name:'Museo Atelier Canova Tadolini', cat:'museum', dur:35, lat:41.9077, lng:12.4776,
+    desc:'A 19th-century sculptor\'s studio turned café, still crowded with the original plaster casts and marble works — have a coffee surrounded by half-finished sculptures.', img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/2b/f2/cb/94/caption.jpg?w=1100&h=600&s=1', detail:'The studio originally belonged to Antonio Canova, one of the greatest Neoclassical sculptors, and passed to his student Adamo Tadolini and then four generations of the Tadolini family after him. The plaster models on display were the working templates used to carve the marble versions now in museums worldwide.', tags:[]},
   
 {id:'r4-7', name:'Piazza del Popolo + Santa Maria del Popolo', cat:'church', dur:55, lat:41.9109, lng:12.4763, img:'https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg/3840px-Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg',
     desc:'The Chigi Chapel here holds Bernini\u2019s Habakkuk and the Angel — Angels & Demons\u2019 "Altar of Earth."', detail:'For centuries this piazza was the first thing travelers saw entering Rome from the north, so popes deliberately made it monumental. Inside the church, the Chigi Chapel was designed by Raphael and finished nearly a century later by Bernini, who added the Habakkuk and the Angel sculpture referenced in Angels & Demons.', tags:['ad']},
   
+  
 {id:'r4-6', name:'Spanish Steps + Via Condotti shopping', cat:'shop', dur:105, lat:41.9058, lng:12.4823, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS8iWKgZ6Rexlaow9i_YLtZYJH5vcsmOzHNPT8LgUh8gpAIlG71JZ6CA98S&s=10',
     desc:'An 18th-century staircase leading up to Rome\u2019s grand shopping street.', detail:'Despite the name, the Steps were funded by a French diplomat, not built by Spain — the name comes from the Spanish Embassy that\'s long stood in the piazza below. The poet Keats spent his final months in the house at the foot of the steps and died there in 1821; it\'s now a small museum dedicated to him.', tags:[]},
+  
   
 {id:'r4-5', name:'Trevi Fountain', cat:'landmark', dur:30, lat:41.9009, lng:12.4833, img:'https://www.hotelhasslerroma.com/wp-content/uploads/2025/09/michele-bitetto-2y6ojwauKJI-unsplash-1.jpg',
     desc:'Rome\u2019s most famous fountain. Visit early morning or after 9pm — it\u2019s packed the rest of the day.', tags:[]},
   
+  
+{id:'r4-10', name:'Galleria Sciarra', cat:'landmark', dur:15, lat:41.8997, lng:12.4823,
+    desc:'A small hidden courtyard just off the street, its walls and glass-roofed ceiling completely covered in Art Nouveau paintings celebrating the glorification of women.', img:'https://www.ourescapeclause.com/wp-content/uploads/2019/10/Rome-262-1024x749.jpg', detail:'Built in the 1880s as part of the Palazzo Sciarra, the courtyard was designed as a private showcase and is easy to walk right past — there\'s no grand entrance, just an unassuming doorway that opens into a full-color painted world.', tags:[]},
+  
+  
 {id:'r4-8', name:'Dinner — Armando al Pantheon', cat:'food', dur:90, lat:41.8985, lng:12.4772,
     desc:'Beloved family-run local spot. Reservation strongly recommended.', tags:[]},
+  
 ]},
 { id:5, city:'rome', title:'Borghese, Aventine & Repubblica', start:'09:00', hotelBookend:true, stops:[
 {id:'r5-1', name:'Galleria Borghese', cat:'museum', dur:120, lat:41.9142, lng:12.4923, img:'https://romesite.com/images/galleria_borghese.webp',
     desc:'A compact, dazzling Bernini-and-Caravaggio collection inside a cardinal\u2019s garden villa. Mandatory timed entry — book as early as possible. Closed Mondays.', detail:'Cardinal Scipione Borghese, an avid and occasionally ruthless art collector, once reportedly had a rival\'s paintings confiscated so he could add them to his own collection. Several of Bernini\'s most dynamic sculptures were made specifically for Borghese while the artist was still in his early twenties.', tags:[]},
   
+  
 {id:'r5-2', name:'Villa Borghese gardens', cat:'park', dur:60, lat:41.9109, lng:12.4842, img:'https://www.stefanorometours.com/upload/CONF100/20230827/A_Guide_to_Villa_Borghese_Gardens_A_Tranquil_Retreat_in_the_Heart_of_Rome-tSa-550X280.jpg',
     desc:'Rome\u2019s central park, landscaped in the English style around the Borghese collection.', detail:'Rome\'s third-largest park, laid out in the early 1600s as the private grounds around Cardinal Borghese\'s villa and opened to the public in 1903. It includes a small artificial lake, a replica of the Globe Theatre, and Rome\'s zoo, the Bioparco.', tags:[]},
+  
   
 {id:'r5-3', name:'Lunch near Villa Borghese', cat:'food', dur:60, lat:41.9080, lng:12.4850,
     desc:'Casual lunch break before the afternoon crosstown push.', tags:[]},
   
+  
 {id:'r5-4', name:'Santa Maria della Vittoria', cat:'church', dur:18, lat:41.9042, lng:12.4948, img:'https://www.walksinrome.com/uploads/2/5/1/0/25107996/nave-church-of-santa-maria-della-vittoria-rome_orig.jpg',
     desc:'Home to Bernini\u2019s Ecstasy of St. Teresa — Angels & Demons\u2019 "Altar of Fire." A quick stop since it\u2019s a bit out of the way.', detail:'A relatively modest church from the outside, holding one of Bernini\'s acknowledged masterpieces inside: the Ecstasy of St. Teresa, a marble sculpture so theatrical that critics have debated its meaning for centuries. Bernini even sculpted portraits of the Cornaro family who commissioned it, shown watching the scene from theater boxes on either side.', tags:['ad']},
+  
+  
+{id:'r5-8', name:'Capuchin Crypt', cat:'church', dur:30, lat:41.9036, lng:12.4884,
+    desc:'An eerie ossuary beneath Santa Maria della Concezione, where the bones of thousands of Capuchin monks are arranged into decorative wall patterns and chandeliers.', img:'https://i.redd.it/capuchin-crypt-rome-v0-swx44gozzmqe1.jpg?width=3024&format=pjpg&auto=webp&s=d758f7472d6c848f667e34a53b3e952cfd4999f8', detail:'Assembled between roughly 1500 and 1870 using the remains of about 3,700 friars, the crypt was intended as a meditation on mortality rather than a spectacle — a plaque at the exit reminds visitors that they will one day be what the monks are now. No photography is allowed inside.', tags:[]},
+  
   
 {id:'r5-6', name:'Free time / more shopping', cat:'shop', dur:120, lat:41.8990, lng:12.4780,
     desc:'Open time — revisit a favorite spot, or keep exploring.', tags:[]},
   
+  
 {id:'r5-5', name:'Giardino degli Aranci (Aventine)', cat:'view', dur:55, lat:41.8853, lng:12.4795, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQMnkKWCZN2cKmoPOtdKxwl86XEalhb-qPTBvj91Ylz4QB06J9YMnlK5os&s=10',
     desc:'Aventine Hill garden famous for Rome\u2019s "keyhole view" of St. Peter\u2019s dome, framed through a garden gate.', detail:'The garden\'s famous “keyhole view” — St. Peter\'s dome perfectly framed through the keyhole of the Knights of Malta\'s priory gate next door — is one of Rome\'s most photographed sights, and one of its most reliably surprising, since almost no one expects a random door to line up so precisely with a landmark over a mile away.', tags:[]},
   
+  
+{id:'r5-9', name:'Protestant Cemetery', cat:'landmark', dur:45, lat:41.8756, lng:12.4809,
+    desc:'A quiet, garden-like cemetery for Rome\'s non-Catholic residents, including the graves of the poets Keats and Shelley — a peaceful contrast to the city\'s louder monuments.', img:'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a6/Poeta1_%28Cimitero_Acattolico_Roma%29.jpg/250px-Poeta1_%28Cimitero_Acattolico_Roma%29.jpg', detail:'Officially the Cimitero Acattolico, it\'s been used since the 1700s for Protestants, Orthodox Christians, Jews, Muslims, and other non-Catholics who couldn\'t be buried on consecrated Catholic ground. It sits right beside the Pyramid of Cestius, a genuine ancient Roman pyramid tomb built around 12 BC.', tags:[]},
+  
 {id:'r5-7', name:'Farewell Rome dinner', cat:'food', dur:90, lat:41.8930, lng:12.4820,
     desc:'Last night in Rome — a favorite from earlier in the trip, or somewhere new.', tags:[]},
+  
 ]},
 { id:6, city:'venice', title:'Travel & Arrival', start:'08:00', hotelBookend:false, stops:[
 {id:'v6-1', name:'Train — Rome to Venice', cat:'travel', dur:225, lat:45.4413, lng:12.3210,
@@ -805,23 +849,33 @@ const DAYS = [
 {id:'v7-1', name:'Piazza San Marco', cat:'landmark', dur:30, lat:45.4342, lng:12.3388, img:'https://upload.wikimedia.org/wikipedia/commons/1/17/Piazza_San_Marco_%28Venice%29_at_night-msu-2021-6449-.jpg',
     desc:'Venice\u2019s grand civic square — Napoleon reportedly called it "the drawing room of Europe."', detail:'Napoleon supposedly called it “the finest drawing room in Europe” after his troops occupied the city in 1797. It\'s also one of the only parts of Venice that regularly floods during acqua alta, since it sits at one of the lowest points in the city.', tags:[]},
   
+  
 {id:'v7-4', name:'Campanile climb', cat:'view', dur:45, lat:45.4341, lng:12.3390, img:'https://visit-venice-italy.global.ssl.fastly.net/pics/campanile/saint-mark-campanile-bell-tower-venice-italy-13.jpg',
     desc:'St. Mark\u2019s bell tower — the best rooftop view over the city and lagoon.', detail:'The original bell tower stood for nearly a thousand years before collapsing completely in 1902 — with no injuries, since it gave locals enough warning to clear the square. It was rebuilt brick-by-brick to the original design and reopened exactly ten years later.', tags:[]},
+  
   
 {id:'v7-2', name:'Basilica di San Marco', cat:'church', dur:60, lat:45.4345, lng:12.3397, img:'https://upload.wikimedia.org/wikipedia/commons/6/61/Venezia_Basilica_di_San_Marco_Fassade_2.jpg',
     desc:'A Byzantine-domed basilica covered in gold mosaic, and the heart of the Assassin\u2019s Creed II map.', detail:'Built to house the smuggled remains of St. Mark the Evangelist, reportedly hidden under a layer of pork to get them past customs officials in Alexandria in 828 AD. Its glittering interior mosaics — covering roughly 8,000 square meters — are why it\'s nicknamed “Chiesa d\'Oro,” the Church of Gold.', tags:['ac']},
   
+  
 {id:'v7-3', name:'Doge\u2019s Palace', cat:'museum', dur:105, lat:45.4337, lng:12.3405,
     desc:'Seat of Venetian political power for a thousand years. Pre-book tickets to skip the line.', detail:'For a thousand years this was the political nerve center of the Venetian Republic, connected to the adjacent prison by the enclosed Bridge of Sighs — supposedly named for the sighs of condemned prisoners catching their last glimpse of Venice through its windows. Casanova was once imprisoned here and made one of the only successful escapes in the prison\'s history.', tags:['ac']},
+  
   
 {id:'v7-5', name:'Lunch — Rosso Pomodoro', cat:'food', dur:60, lat:45.4335, lng:12.3380,
     desc:'Reliable, casual chain pizzeria near San Marco.', tags:[]},
   
+  
 {id:'v7-6', name:'Shop & wander San Marco', cat:'shop', dur:105, lat:45.4350, lng:12.3375, img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0b/c2/35/5b/20160626-120721-largejpg.jpg?w=500&h=500&s=1',
     desc:'Browse the boutiques and lanes radiating out from the square.', tags:[]},
   
+  
+{id:'v7-8', name:'Libreria Acqua Alta', cat:'shop', dur:25, lat:45.4373, lng:12.3401,
+    desc:'A famously eccentric bookshop that stores its stock in bathtubs, a full-size gondola, and a staircase built from waterlogged encyclopedias — a defense against Venice\'s periodic flooding.', img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/1b/59/b7/ea/angolo-famoso-della-libreria.jpg?w=1400&h=800&s=1', detail:'The name means "high water library," a nod to the acqua alta flooding that regularly threatens ground-floor Venice. Cats roam the shop freely, and the book-staircase out back doubles as a lookout point over a small canal.', tags:[]},
+  
 {id:'v7-7', name:'Dinner — Trattoria Da Marco Valla Fava', cat:'food', dur:90, lat:45.4360, lng:12.3370,
     desc:'Excellent seafood near San Marco. Can fill up — go early or expect a short wait.', tags:[]},
+  
 ]},
 { id:8, city:'venice', title:'Castello + Dorsoduro (Part 1)', start:'09:30', hotelBookend:true, stops:[
 {id:'v8-1', name:'Giardini della Biennale', cat:'park', dur:45, lat:45.4280, lng:12.3573, img:'https://bluecrowmedia.com/cdn/shop/articles/Sculpture_Garden_feature_image_copy.jpg?v=1688472824&width=1100',
@@ -885,6 +939,51 @@ const DAYS = [
 ]},
 ];
 
+// "Optional" catalog — niche spots not on any day by default. Each has a recommended
+// day; the visitor can add it to that day (or another) with one click from the Optional tab.
+const POOL_STOPS = [
+  { id:'pool-montemartini', name:'Centrale Montemartini', cat:'museum', dur:90, lat:41.8590, lng:12.4780,
+    desc:'Ancient Roman sculptures displayed inside a decommissioned early-1900s power plant — marble gods posed against turbines and boilers. Striking and almost never crowded.',
+    detail:'Opened in 1997 as temporary overflow space for the Capitoline Museums\u2019 collection and made permanent after proving unexpectedly popular. The industrial machinery was left in place deliberately, creating one of Rome\u2019s strangest and most photogenic contrasts between ancient and modern.',
+    tags:[], recommendedDay:5, recommendedNote:'A bit further out near Ostiense/Garbatella — pairs with Day 5\u2019s southern Rome stops (Aventine, Protestant Cemetery) if you have energy for one more.' },
+  { id:'pool-sanclemente', name:'San Clemente Basilica', cat:'church', dur:45, lat:41.8887, lng:12.4975,
+    desc:'A church built on top of an older church, on top of a 1st-century Roman house and Mithraic temple — you walk down through literal layers of history.',
+    detail:'The current basilica dates to the 1100s, but 1800s excavations beneath it revealed a 4th-century basilica, and beneath that, ancient Roman rooms including a shrine to the god Mithras. You can descend all three levels and even hear an underground stream still running at the lowest point.',
+    tags:[], recommendedDay:2, recommendedNote:'Two minutes from the Colosseum — an easy add to Day 2\u2019s Ancient Rome route.' },
+  { id:'pool-coppede', name:'Quartiere Coppedè', cat:'landmark', dur:60, lat:41.9195, lng:12.4993,
+    desc:'A small residential enclave of whimsical, fairy-tale architecture mixing Art Nouveau, Baroque, and medieval styles — totally off the main tourist path.',
+    detail:'Built in the 1910s\u201320s by architect Gino Coppedè, the quarter includes a "Fountain of the Frogs" plaza and buildings with spiderweb ironwork, gargoyles, and frescoed facades unlike anything else in Rome. It\u2019s residential — people actually live here — so keep it low-key.',
+    tags:[], recommendedDay:5, recommendedNote:'Northeast Rome, a genuine detour from everything else — best as a deliberate stop rather than squeezed in, if a different architectural mood appeals.' },
+  { id:'pool-sanrocco', name:'Scuola Grande di San Rocco', cat:'museum', dur:75, lat:45.4362, lng:12.3262,
+    desc:'Every wall and ceiling covered in Tintoretto paintings — an overwhelming amount of major art with a fraction of the Accademia\u2019s crowds.',
+    detail:'Tintoretto won the commission in 1564 through a shrewd trick: while competitors submitted sketches, he simply installed a finished painting directly on the ceiling and offered it as a gift, which the confraternity\u2019s own rules obliged them to accept. He then spent over 20 years covering the building.',
+    tags:[], recommendedDay:9, recommendedNote:'Near the Frari, a short walk from Day 9\u2019s Accademia/Ca\u2019 Rezzonico stops.' },
+  { id:'pool-grimani', name:'Palazzo Grimani', cat:'museum', dur:60, lat:45.4370, lng:12.3390,
+    desc:'A Renaissance palace with an unusual sunken display room (the Tribuna), far less visited than Doge\u2019s Palace despite being just as grand.',
+    detail:'Built for a family of art-collecting patriarchs, the palace\u2019s Tribuna room was designed to display ancient sculpture from above and below simultaneously, an unusual arrangement for the era. Restoration only finished relatively recently, so it still feels like an insider\u2019s discovery.',
+    tags:[], recommendedDay:7, recommendedNote:'Near Santa Maria Formosa — an easy detour from Day 7\u2019s San Marco loop.' },
+  { id:'pool-museovetro', name:'Museo del Vetro (Glass Museum, Murano)', cat:'museum', dur:60, lat:45.4595, lng:12.3520,
+    desc:'The history of Murano\u2019s glassmaking tradition, from Roman-era origins to Renaissance masterpieces to contemporary art glass.',
+    detail:'Housed in a former bishop\u2019s palace, the collection includes pieces over a thousand years old and traces techniques — like crystal-clear glass and fusing gold leaf into glass — that Murano\u2019s glassmakers guarded as closely-kept trade secrets for centuries.',
+    tags:[], recommendedDay:10, recommendedNote:'Right on Murano — pairs directly with Day 10\u2019s existing glass-wander stop.' },
+  { id:'pool-museomerletto', name:'Museo del Merletto (Lace Museum, Burano)', cat:'museum', dur:45, lat:45.4855, lng:12.4160,
+    desc:'A small museum tracing Burano\u2019s centuries-old lace-making tradition, housed in the former lace-making school.',
+    detail:'Burano lace was once so prized across Europe it was given as diplomatic gifts between royal courts. The tradition nearly died out by the early 1900s until a training school revived it — the same building this museum now occupies.',
+    tags:[], recommendedDay:10, recommendedNote:'Right on Burano — pairs directly with Day 10\u2019s colorful-streets stop.' },
+  { id:'pool-squero', name:'Squero di San Trovaso', cat:'landmark', dur:20, lat:45.4324, lng:12.3258,
+    desc:'A still-working gondola boatyard, viewable from across a small canal — one of the last places gondolas are actually built and repaired.',
+    detail:'The building\u2019s alpine-chalet-style construction is a deliberate nod to the mountain regions many of Venice\u2019s boatbuilders (squerarioli) originally came from. It\u2019s a working workshop, not a museum recreation, so what you see depends entirely on what\u2019s underway that day.',
+    tags:[], recommendedDay:8, recommendedNote:'In Dorsoduro, close to Day 8\u2019s Zattere and Peggy Guggenheim stops.' },
+  { id:'pool-sanmichele', name:'Isola di San Michele', cat:'landmark', dur:45, lat:45.4508, lng:12.3345,
+    desc:'Venice\u2019s cemetery island — quiet, cypress-lined, and the resting place of Stravinsky and Diaghilev among others.',
+    detail:'Napoleon banned burials within Venice proper in 1807 for public health reasons, leading to this dedicated cemetery island. It\u2019s a short, easy vaporetto stop and a genuinely peaceful contrast to the crowds of central Venice.',
+    tags:[], recommendedDay:10, recommendedNote:'On the vaporetto route to Murano — an easy stop to fold into Day 10\u2019s island-hopping.' },
+  { id:'pool-torcello', name:'Torcello', cat:'landmark', dur:90, lat:45.5038, lng:12.4173,
+    desc:'The lagoon\u2019s original settlement, centuries older than Venice itself — today almost empty except for a Byzantine cathedral and the legendary "Attila\u2019s Throne."',
+    detail:'Torcello was more populous than Venice itself in the early Middle Ages before its lagoon silted up and its population gradually relocated to Venice proper. What remains is one of the oldest Byzantine buildings in the Venetian lagoon, and a near-empty atmosphere that\u2019s the opposite of San Marco\u2019s crowds.',
+    tags:[], recommendedDay:10, recommendedNote:'A further vaporetto ride past Burano — a third-island add if Day 10 has room, or its own slower day.' },
+];
+
 /* =========================================================
    STATE
    ========================================================= */
@@ -896,6 +995,7 @@ const MODE_LABEL = { walk:'walk', vaporetto:'vaporetto', taxi:'taxi/metro', boat
 // needed once stops can move between days or sit in the bin.
 const STOPS_BY_ID = {};
 DAYS.forEach(d => d.stops.forEach(s => { STOPS_BY_ID[s.id] = s; }));
+POOL_STOPS.forEach(s => { STOPS_BY_ID[s.id] = s; });
 
 const DEFAULT_ORDERS = {};
 DAYS.forEach(d => { DEFAULT_ORDERS[d.id] = d.stops.map(s => s.id); });
@@ -1729,6 +1829,55 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* =========================================================
+   OPTIONAL (POOL) VIEW
+   ========================================================= */
+function isPoolItemPlaced(id){
+  return Object.values(state.orders).some(order => order.includes(id));
+}
+function placedInDay(id){
+  for(const d of DAYS){ if(state.orders[d.id].includes(id)) return d.id; }
+  return null;
+}
+function renderOptional(){
+  const el = document.getElementById('optional-list');
+  if(!el) return;
+  el.innerHTML = '';
+  POOL_STOPS.forEach(item => {
+    if(!STOPS_BY_ID[item.id]) STOPS_BY_ID[item.id] = item; // register for lookup even before adding
+    const placedDay = placedInDay(item.id);
+    const row = document.createElement('div');
+    row.className = 'bin-row';
+    const recDay = getDay(item.recommendedDay);
+    const dayOptions = DAYS.map(d => `<option value="${d.id}" ${d.id===item.recommendedDay?'selected':''}>D${d.id} — ${d.title}</option>`).join('');
+    row.innerHTML = `
+      <div class="stop-illustration">${ICONS[item.cat] || '📍'}</div>
+      <div class="stop-main">
+        <p class="stop-name">${item.name}</p>
+        <p class="stop-desc">${item.desc}</p>
+        <p class="stop-desc" style="font-style:italic;">Recommended: Day ${item.recommendedDay} — ${recDay.title}. ${item.recommendedNote}</p>
+      </div>
+      <div class="manage-row">
+        ${placedDay
+          ? `<span class="tag-chip" style="border-color:var(--gold); color:#8a6414;">✓ Added to Day ${placedDay}</span>`
+          : `<select class="restore-to-day">${dayOptions}</select><button class="restore-btn">+ Add</button>`
+        }
+      </div>
+    `;
+    if(!placedDay){
+      row.querySelector('.restore-btn').addEventListener('click', () => {
+        const targetDayId = parseInt(row.querySelector('.restore-to-day').value, 10);
+        pushUndo();
+        state.orders[targetDayId].push(item.id);
+        saveState();
+        renderOptional();
+        updateUndoButton();
+      });
+    }
+    el.appendChild(row);
+  });
+}
+
+/* =========================================================
    BIN VIEW
    ========================================================= */
 function renderBin(){
@@ -1822,15 +1971,19 @@ function setView(view){
   state.currentView = view;
   document.getElementById('btn-view-days').classList.toggle('active', view === 'days');
   document.getElementById('btn-view-bin').classList.toggle('active', view === 'bin');
+  document.getElementById('btn-view-optional').classList.toggle('active', view === 'optional');
   document.getElementById('btn-view-info').classList.toggle('active', view === 'info');
   document.getElementById('view-days').classList.toggle('hidden', view !== 'days');
   document.getElementById('view-bin').classList.toggle('hidden', view !== 'bin');
+  document.getElementById('view-optional').classList.toggle('hidden', view !== 'optional');
   document.getElementById('view-info').classList.toggle('hidden', view !== 'info');
   if(view === 'days') setTimeout(() => { if(leafletMap) leafletMap.invalidateSize(); }, 50);
   if(view === 'bin') renderBin();
+  if(view === 'optional') renderOptional();
 }
 document.getElementById('btn-view-days').addEventListener('click', () => setView('days'));
 document.getElementById('btn-view-bin').addEventListener('click', () => setView('bin'));
+document.getElementById('btn-view-optional').addEventListener('click', () => setView('optional'));
 document.getElementById('btn-view-info').addEventListener('click', () => setView('info'));
 document.getElementById('undo-btn').addEventListener('click', undo);
 
