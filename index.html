@@ -136,6 +136,30 @@
   }
   .toplinks button.active{background:var(--ink);color:var(--paper-card);}
   .toplinks button:disabled{opacity:.35; cursor:default;}
+  #cloud-chip{border-color:var(--venice); color:var(--venice-dark);}
+  #cloud-chip.bad{border-color:var(--rome); color:var(--rome-dark);}
+
+  /* ---------- Share & sync ---------- */
+  .cloud-state{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--ink-soft);
+    margin:10px 0 0;
+  }
+  .cloud-state.bad{color:var(--rome-dark);}
+  .cloud-link-row{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .cloud-link-row input{
+    flex:1 1 260px; min-width:0;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:9px;
+    background:var(--paper-card);
+    color:var(--ink);
+  }
+  .cloud-btn-row{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  .cloud-warn{font-size:13px; color:var(--ink-soft); margin:12px 0 0;}
 
   /* ---------- Day tabs ---------- */
   .daytabs{
@@ -769,6 +793,7 @@
     <button id="btn-view-optional">Optional</button>
     <button id="btn-view-info">Trip Info</button>
     <button id="undo-btn" title="Undo last change" disabled>↺ Undo</button>
+    <button id="cloud-chip" class="hidden" title="Sync status — opens Trip Info">● Shared</button>
   </div>
 </header>
 
@@ -1228,13 +1253,17 @@ function loadState(){
       if(typeof saved.customCounter === 'number') state.customCounter = saved.customCounter;
     }
   } catch(e){ console.warn('Could not load saved trip state', e); }
+  reconcileMissingStops();
+}
 
-  // A stop added to the itinerary after a visitor last saved isn't in their stored
-  // order, and isn't in the bin either — without this it would simply never appear.
-  // Splice any genuinely missing stop into its default day, next to whichever
-  // default-order neighbour is still there, leaving the visitor's own reordering
-  // alone. "Missing" has to mean missing from EVERY day and the bin, or a stop the
-  // visitor moved to another day would be duplicated back into its original one.
+// A stop added to the itinerary after a visitor last saved isn't in their stored
+// order, and isn't in the bin either — without this it would simply never appear.
+// Splice any genuinely missing stop into its default day, next to whichever
+// default-order neighbour is still there, leaving the visitor's own reordering
+// alone. "Missing" has to mean missing from EVERY day and the bin, or a stop the
+// visitor moved to another day would be duplicated back into its original one.
+// Runs for shared rooms too: a room created before a stop existed still gets it.
+function reconcileMissingStops(){
   const placed = new Set(state.bin);
   DAYS.forEach(d => (state.orders[d.id] || []).forEach(id => placed.add(id)));
   DAYS.forEach(d => {
@@ -1252,16 +1281,202 @@ function loadState(){
     });
   });
 }
-function saveState(){
+function customStopsSnapshot(){
+  const customStops = {};
+  Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
+  return customStops;
+}
+// Write to this browser only. Applying an incoming change from another device
+// uses this rather than saveState(), so it doesn't bounce straight back out.
+function persistLocal(){
   try{
-    const customStops = {};
-    Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
-      customStops, customCounter: state.customCounter
+      customStops: customStopsSnapshot(), customCounter: state.customCounter
     }));
   } catch(e){ console.warn('Could not save trip state', e); }
 }
+function saveState(){
+  persistLocal();
+  scheduleCloudPush();
+}
+/* =========================================================
+   SHARED ROOMS (Cloud Firestore)
+
+   The trip code in the URL (#trip=…) is the only key there is: anyone
+   holding the link edits the same itinerary, on any device, with no
+   accounts and no sign-in screen. Firestore is loaded as a module and
+   handed to us through window.__attachCloud, so if it never arrives —
+   offline, blocked, misconfigured — the page carries on exactly as it
+   did before, as a local-only itinerary in this browser.
+   ========================================================= */
+let cloudApi = null;      // filled in by the module script once Firestore loads
+let cloudUnsub = null;    // tears down the active listener
+let cloudPushTimer = null;
+// Identifies this tab, so an update we made ourselves isn't announced back to us.
+const CLIENT_ID = Math.random().toString(36).slice(2, 10);
+
+const cloud = { room: null, status: 'local', error: null, lastSync: null, note: null };
+
+function newRoomCode(){
+  // 16 chars of [a-z0-9], satisfying the ^[a-z0-9]{12,40}$ the security rules want.
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+}
+function roomFromUrl(){
+  const m = /[#&]trip=([a-z0-9]{12,40})/.exec(location.hash || '');
+  return m ? m[1] : null;
+}
+function shareUrl(code){
+  return location.origin + location.pathname + '#trip=' + code;
+}
+function cloudErrorMessage(e){
+  const code = (e && e.code) || '';
+  if(code === 'auth/operation-not-allowed')
+    return 'Anonymous sign-in is switched off for this Firebase project — turn it on under Authentication → Sign-in method.';
+  if(code === 'permission-denied')
+    return 'Firestore refused the request. Check the security rules have been published.';
+  if(code === 'unavailable' || code === 'auth/network-request-failed')
+    return 'Can’t reach Firestore. Changes are saved on this device and will go up when the connection returns.';
+  return (e && e.message) || String(e);
+}
+function setCloudStatus(status, error){
+  cloud.status = status;
+  cloud.error = error || null;
+  if(status === 'synced') cloud.lastSync = Date.now();
+  renderCloudUI();
+}
+
+// Exactly the keys the security rules allow — nothing else may be written.
+function cloudPayload(){
+  return {
+    orders: state.orders,
+    bin: state.bin,
+    selectedVeniceHotel: state.selectedVeniceHotel,
+    customStops: customStopsSnapshot(),
+    customCounter: state.customCounter,
+    updatedBy: CLIENT_ID,
+    updatedAt: cloudApi.serverTimestamp(),
+  };
+}
+function applyRemote(data){
+  if(!data) return;
+  if(data.orders) Object.assign(state.orders, data.orders);
+  if(Array.isArray(data.bin)) state.bin = data.bin;
+  if(data.selectedVeniceHotel && HOTELS[data.selectedVeniceHotel]) state.selectedVeniceHotel = data.selectedVeniceHotel;
+  if(data.customStops) Object.assign(STOPS_BY_ID, data.customStops);
+  if(typeof data.customCounter === 'number') state.customCounter = data.customCounter;
+  reconcileMissingStops();
+  persistLocal();   // not saveState() — that would echo this straight back up
+  renderAll();
+  renderInfo();
+}
+
+window.__attachCloud = function(api){
+  cloudApi = api;
+  const code = roomFromUrl();
+  if(code) joinRoom(code);
+  else renderCloudUI();
+};
+window.__cloudFailed = function(e){
+  setCloudStatus(roomFromUrl() ? 'error' : 'local', cloudErrorMessage(e));
+};
+
+async function joinRoom(code){
+  if(!cloudApi) return;
+  cloud.room = code;
+  setCloudStatus('connecting');
+  try{
+    await cloudApi.signIn();
+    if(cloudUnsub){ cloudUnsub(); cloudUnsub = null; }
+    let seeded = false;
+    let firstSnapshot = true;   // the initial load is not "someone else changed it"
+    cloudUnsub = cloudApi.subscribe(code, snap => {
+      if(snap.pending) return;            // our own write, echoing back optimistically
+      if(!snap.exists){
+        // A link to a room that was never written — adopt it and seed from here.
+        if(!seeded){ seeded = true; pushNow(); }
+        return;
+      }
+      seeded = true;
+      if(snap.data && snap.data.updatedBy === CLIENT_ID){ setCloudStatus('synced'); return; }
+      applyRemote(snap.data);
+      if(!firstSnapshot){
+        cloud.note = 'Just updated from another device';
+        clearTimeout(cloud.noteTimer);
+        cloud.noteTimer = setTimeout(() => { cloud.note = null; renderCloudUI(); }, 5000);
+      }
+      firstSnapshot = false;
+      setCloudStatus('synced');
+    }, e => setCloudStatus('error', cloudErrorMessage(e)));
+    setCloudStatus('synced');
+  } catch(e){
+    setCloudStatus('error', cloudErrorMessage(e));
+  }
+}
+async function createRoom(){
+  if(!cloudApi){
+    setCloudStatus('error', 'Sync hasn’t loaded — check your connection and reload the page.');
+    return;
+  }
+  const code = newRoomCode();
+  history.replaceState(null, '', shareUrl(code));
+  await joinRoom(code);
+  await pushNow();
+}
+function leaveRoom(){
+  if(cloudUnsub){ cloudUnsub(); cloudUnsub = null; }
+  clearTimeout(cloudPushTimer);
+  cloud.room = null; cloud.note = null;
+  history.replaceState(null, '', location.origin + location.pathname);
+  setCloudStatus('local');
+}
+function scheduleCloudPush(){
+  if(!cloud.room || !cloudApi) return;
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(pushNow, 800);
+}
+async function pushNow(){
+  if(!cloud.room || !cloudApi) return;
+  try{
+    await cloudApi.write(cloud.room, cloudPayload());
+    setCloudStatus('synced');
+  } catch(e){
+    setCloudStatus('error', cloudErrorMessage(e));
+  }
+}
+
+function cloudStatusText(){
+  if(cloud.status === 'error') return 'Sync problem: ' + cloud.error;
+  if(cloud.status === 'connecting') return 'Connecting…';
+  if(cloud.status === 'synced'){
+    const t = cloud.lastSync ? new Date(cloud.lastSync).toLocaleTimeString() : '';
+    return (cloud.note ? cloud.note + ' · ' : '') + 'Shared and syncing' + (t ? ' · last change ' + t : '') + '.';
+  }
+  return 'This itinerary is saved in this browser only.';
+}
+function renderCloudUI(){
+  const chip = document.getElementById('cloud-chip');
+  if(chip){
+    const on = cloud.status !== 'local';
+    chip.classList.toggle('hidden', !on);
+    chip.classList.toggle('bad', cloud.status === 'error');
+    chip.textContent = cloud.status === 'error' ? '⚠ Sync problem'
+      : cloud.status === 'connecting' ? '◌ Connecting…'
+      : cloud.note ? '↻ Updated elsewhere' : '● Shared';
+  }
+  const stateEl = document.getElementById('cloud-state');
+  if(!stateEl) return;   // Info tab isn't rendered yet
+  stateEl.textContent = cloudStatusText();
+  stateEl.classList.toggle('bad', cloud.status === 'error');
+  const inRoom = !!cloud.room;
+  document.getElementById('cloud-link-row').classList.toggle('hidden', !inRoom);
+  document.getElementById('cloud-create').classList.toggle('hidden', inRoom);
+  document.getElementById('cloud-leave').classList.toggle('hidden', !inRoom);
+  if(inRoom) document.getElementById('cloud-link').value = shareUrl(cloud.room);
+}
+
 function pushUndo(){
   state.undoStack.push(JSON.parse(JSON.stringify({ orders: state.orders, bin: state.bin })));
   if(state.undoStack.length > 30) state.undoStack.shift();
@@ -2006,12 +2221,41 @@ function renderInfo(){
     </div>
     <div class="infocard">
       <h3>Your changes are saved automatically</h3>
-      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. It does <b>not</b> sync between devices or browsers on its own.</p>
+      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. To carry it between devices, or share it with someone, use the share link below.</p>
       <button class="reset-btn" id="reset-all-btn" style="margin-top:8px;">Reset entire trip to default</button>
+    </div>
+    <div class="infocard" style="grid-column:1/-1;">
+      <h3>Share &amp; sync across devices</h3>
+      <p>Create a share link and this itinerary moves to the cloud. Open that link on your phone, on a laptop, or send it to whoever you're travelling with — everyone sees the same plan, and edits show up on the other devices within a second or two. No accounts, no sign-in: the link <i>is</i> the key.</p>
+      <p id="cloud-state" class="cloud-state">This itinerary is saved in this browser only.</p>
+      <div id="cloud-link-row" class="cloud-link-row hidden">
+        <input type="text" id="cloud-link" readonly aria-label="Share link" />
+        <button class="reset-btn" id="cloud-copy">Copy link</button>
+      </div>
+      <div class="cloud-btn-row">
+        <button class="reset-btn" id="cloud-create">Create a share link</button>
+        <button class="reset-btn hidden" id="cloud-leave">Stop syncing</button>
+      </div>
+      <p class="cloud-warn"><b>Worth knowing:</b> anyone holding the link can edit the trip, and a link that gets out can't be revoked — you'd have to create a new one and re-share it. Two people editing the same day at once is resolved last-change-wins, so it's worth not rearranging the same day simultaneously. "Stop syncing" only detaches this browser; it doesn't delete the shared copy.</p>
     </div>
   `;
 
   document.getElementById('reset-all-btn').addEventListener('click', resetEntireTrip);
+  document.getElementById('cloud-create').addEventListener('click', createRoom);
+  document.getElementById('cloud-leave').addEventListener('click', leaveRoom);
+  document.getElementById('cloud-copy').addEventListener('click', async () => {
+    const input = document.getElementById('cloud-link');
+    const btn = document.getElementById('cloud-copy');
+    try{
+      await navigator.clipboard.writeText(input.value);
+    } catch(e){
+      input.select();               // clipboard API needs https/permission; fall back
+      try{ document.execCommand('copy'); } catch(e2){}
+    }
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy link'; }, 1500);
+  });
+  renderCloudUI();
 }
 
 /* =========================================================
@@ -2227,6 +2471,7 @@ document.getElementById('btn-view-days').addEventListener('click', () => setView
 document.getElementById('btn-view-bin').addEventListener('click', () => setView('bin'));
 document.getElementById('btn-view-optional').addEventListener('click', () => setView('optional'));
 document.getElementById('btn-view-info').addEventListener('click', () => setView('info'));
+document.getElementById('cloud-chip').addEventListener('click', () => setView('info'));
 document.getElementById('undo-btn').addEventListener('click', undo);
 
 // Cards are armed for dragging only while their ⠿ handle is held. If the press ends
@@ -2244,10 +2489,73 @@ function renderAll(){
 
 async function init(){
   loadState();
+  // Opened via a share link: say so straight away rather than flashing
+  // "saved in this browser only" until the Firestore module lands.
+  if(roomFromUrl()){
+    cloud.room = roomFromUrl();
+    setCloudStatus('connecting');
+    setTimeout(() => {
+      if(!cloudApi) setCloudStatus('error', 'Sync didn’t load. Check the connection and reload — your own changes are still saved on this device.');
+    }, 12000);
+  }
   renderAll();
   renderInfo();
 }
 init();
+</script>
+
+<!-- =========================================================
+     FIRESTORE LOADER
+
+     Kept in a module of its own so the page above can stay a plain
+     script. Module scripts are deferred, so by the time this runs the
+     page has already rendered from local storage — the shared copy then
+     arrives a moment later. Every failure path ends at __cloudFailed,
+     which leaves the itinerary working as a local-only one.
+
+     The values below are public project identifiers, not secrets:
+     what actually guards the data is the Firestore security rules.
+     ========================================================= -->
+<script type="module">
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAfLN0y1NXb_Tvc6Nx41PpzOhNCNbcRlsc",
+    authDomain: "trip-42fe3.firebaseapp.com",
+    projectId: "trip-42fe3",
+    storageBucket: "trip-42fe3.firebasestorage.app",
+    messagingSenderId: "386355490769",
+    appId: "1:386355490769:web:d14bdf78181f781265faf0"
+  };
+  const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+
+  try{
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(`${SDK}/firebase-app.js`),
+      import(`${SDK}/firebase-auth.js`),
+      import(`${SDK}/firebase-firestore.js`),
+    ]);
+    const app  = appMod.initializeApp(FIREBASE_CONFIG);
+    const auth = authMod.getAuth(app);
+    const db   = fsMod.getFirestore(app);
+
+    window.__attachCloud({
+      serverTimestamp: fsMod.serverTimestamp,
+      signIn: () => auth.currentUser
+        ? Promise.resolve(auth.currentUser)
+        : authMod.signInAnonymously(auth),
+      // merge:true so two people editing different days merge instead of
+      // one overwriting the other's whole itinerary.
+      write: (code, payload) =>
+        fsMod.setDoc(fsMod.doc(db, 'trips', code), payload, { merge: true }),
+      subscribe: (code, onData, onError) =>
+        fsMod.onSnapshot(fsMod.doc(db, 'trips', code), snap => onData({
+          exists: snap.exists(),
+          pending: snap.metadata.hasPendingWrites,
+          data: snap.data(),
+        }), onError),
+    });
+  } catch(e){
+    window.__cloudFailed(e);
+  }
 </script>
 </body>
 </html>
