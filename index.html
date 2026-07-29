@@ -27,6 +27,28 @@
   }
   *{box-sizing:border-box;}
   html{scroll-behavior:smooth;}
+
+  /* =========================================================
+     OVERFLOW CONTAINMENT
+     Grid/flex children default to min-width:auto, so a single
+     wide child (notably <select>, whose intrinsic width is set
+     by its longest option) can force a track wider than the
+     viewport and push the whole page into horizontal overflow.
+     ========================================================= */
+  html, body{ max-width:100%; overflow-x:hidden; }
+  .daypanel-body, .daypanel-body > *,
+  .schedule, .mappanel,
+  .stop-card, .stop-main, .bin-row, .manage-row,
+  .infocard, .infogrid > *{
+    min-width:0;
+  }
+  .stop-name, .stop-desc, .modal-title, .modal-text,
+  .bin-row .stop-name, .bin-row .stop-desc{
+    overflow-wrap:anywhere;
+    word-break:break-word;
+  }
+  select, input, textarea{ max-width:100%; }
+  #map{ max-width:100%; }
   body{
     margin:0;
     background:var(--paper);
@@ -85,6 +107,8 @@
     padding:8px 16px;
     font-size:13px;
     font-family:'IBM Plex Mono', monospace;
+    max-width:100%;
+    overflow-wrap:anywhere;
   }
   .hotel-chip .dot{width:9px;height:9px;border-radius:50%;flex:none;}
   .hotel-chip.rome .dot{background:var(--rome);}
@@ -295,7 +319,10 @@
     border:1px solid var(--line);
     background:#fff;
     color:var(--ink-soft);
+    width:100%;
+    min-width:0;
     max-width:150px;
+    text-overflow:ellipsis;
   }
   .bin-btn{
     font-size:12px;
@@ -425,10 +452,12 @@
       padding:8px 14px;
     }
 
-    header.hero{ padding:26px 14px 20px; }
-    .hero-sub{ font-size:14px; }
-    .hero-hotels{ gap:8px; }
+    header.hero{ padding:18px 14px 14px; }
+    h1.title{ margin:4px 0 4px; }
+    .hero-sub{ font-size:13px; line-height:1.45; }
+    .hero-hotels{ gap:6px; margin-top:14px; }
     .hotel-chip{ font-size:12px; padding:7px 12px; }
+    .daytabs{ padding:12px 0 8px; }
 
     /* Day tabs: bigger targets, snap scrolling */
     .daytabs{
@@ -444,11 +473,19 @@
     }
 
     .daypanel{ border-radius:12px; }
-    .daypanel-head{ padding:16px 16px 12px; }
+    .daypanel-head{ padding:16px 16px 12px; gap:8px; }
     .daypanel-head h2{ font-size:21px; }
-    /* Action buttons: full-width row, comfortable targets */
-    .daypanel-head > div{ width:100%; }
-    .reset-btn{ min-height:40px; padding:8px 12px; flex:1 1 auto; }
+    /* Action buttons: wrap into a tidy grid, comfortable targets */
+    .daypanel-head > div{
+      width:100%;
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      align-items:center;
+    }
+    .daypanel-head .day-city-tag{ flex:0 0 auto; }
+    .reset-btn{ min-height:42px; padding:8px 10px; flex:1 1 calc(50% - 4px); font-size:11.5px; }
+    #add-location-btn{ flex:1 1 100%; }
 
     .hotel-toggle{ padding:10px 16px; }
     .hotel-opt{ min-height:38px; }
@@ -492,9 +529,9 @@
     .stop-number{ width:26px; height:26px; font-size:12.5px; }
 
     /* Manage row: stack so the select isn't cramped */
-    .manage-row{ flex-wrap:wrap; gap:8px; }
-    .move-to-day{ flex:1 1 140px; max-width:none; min-height:40px; font-size:12px; }
-    .bin-btn{ min-height:40px; min-width:44px; font-size:15px; }
+    .manage-row{ flex-wrap:wrap; gap:8px; width:100%; }
+    .move-to-day{ flex:1 1 120px; min-width:0; max-width:100%; min-height:40px; font-size:12px; }
+    .bin-btn{ min-height:40px; min-width:44px; font-size:15px; flex:0 0 auto; }
 
     /* Bin & Optional rows stack vertically */
     .bin-list{ padding:12px 12px 20px; }
@@ -524,7 +561,7 @@
   @media (max-width: 560px){
     h1.title{ font-size:clamp(28px, 9vw, 40px); }
     .hero-hotels{ flex-direction:column; align-items:stretch; }
-    .hotel-chip{ justify-content:center; }
+    .hotel-chip{ justify-content:flex-start; border-radius:12px; text-align:left; font-size:12px; }
     .al-coords{ grid-template-columns:1fr; }
     .map-legend{ gap:8px; font-size:10.5px; }
     .daypanel-head h2{ font-size:19px; }
@@ -1073,6 +1110,9 @@ const DAYS = [
 {id:'v8-4', name:'Santa Maria della Salute', cat:'church', dur:45, lat:45.4310, lng:12.3355, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7NdIX7TZzhDmpRT1-kqJpqNL7suUjU_jDAcaNN3-FtA&s=10',
     desc:'A Baroque church built as a votive offering after the 1630 plague, guarding the mouth of the Grand Canal.', detail:'Built as a votive offering after the plague of 1630 killed roughly a third of Venice\'s population, with construction beginning the same year the city was declared plague-free. Every November 21st, a temporary pontoon bridge is still built across the Grand Canal so residents can walk here for the Feast of the Madonna della Salute.', tags:[]},
   
+{id:'v8-8', name:'Gondola ride', cat:'boat', dur:30, lat:45.4318, lng:12.3330,
+    desc:'A classic 30-minute gondola ride through Dorsoduro\u2019s quieter back canals, timed for golden hour. Priced per gondola (up to 5 people), not per person — the standard daytime rate applies until roughly 7pm, after which an evening surcharge kicks in. Board away from the San Marco and Rialto stations for calmer interior canals rather than Grand Canal traffic.', detail:'Gondolas have been the working transport of Venice since at least the 11th century, and were once so competitively ornate that a 1562 sumptuary law forced them all to be painted black — which is why they still are. Each one is asymmetrical by design, with the left side built longer than the right to offset the gondolier rowing from one side, and is built from eight different types of wood. Only a few hundred remain today, down from thousands at the Republic\u2019s peak.', tags:[]},
+  
 {id:'v8-7', name:'Dinner — Antiche Carampane', cat:'food', dur:90, lat:45.4368, lng:12.3315,
     desc:'Classic Venetian fine dining, hidden with no sign outside. Reservation required.', tags:[]},
 ]},
@@ -1612,8 +1652,9 @@ function renderScheduleList(day, sched){
       : `<div class="stop-illustration">${ICONS[s.cat] || '📍'}</div>`;
 
     const movable = MOVABLE_CATS.includes(s.cat);
+    const shortTitle = (t) => t.length > 18 ? t.slice(0, 17) + '\u2026' : t;
     const dayOptionsHtml = DAYS.filter(d => d.id !== day.id)
-      .map(d => `<option value="${d.id}">D${d.id} — ${d.title}</option>`).join('');
+      .map(d => `<option value="${d.id}">D${d.id} \u00b7 ${shortTitle(d.title)}</option>`).join('');
     const manageHtml = movable ? `
       <select class="move-to-day" title="Move to another day" aria-label="Move ${s.name} to another day">
         <option value="">Move to…</option>
