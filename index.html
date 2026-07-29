@@ -1394,6 +1394,25 @@ let dragSourceId = null;
 let lastFocusedEl = null;
 let leafletMap = null;
 let mapLayerGroup = null;
+// The points the current day's map should frame, and whether that framing still
+// needs doing. On mobile the map pane is display:none while the schedule is
+// showing, so Leaflet initialises at 0x0 and any fitBounds there resolves to max
+// zoom. We record that the fit is still owed and redo it once the pane has size.
+let mapFitPts = null;
+let mapFitPending = false;
+
+// Frame the whole day. Returns false (and leaves the fit owed) if the map has no
+// size yet, so the caller that reveals the pane can finish the job.
+function fitMapToDay(){
+  if(!leafletMap || !mapFitPts || mapFitPts.length < 2) return false;
+  const size = leafletMap.getSize();
+  if(size.x < 40 || size.y < 40){ mapFitPending = true; return false; }
+  // maxZoom keeps a day whose stops sit almost on top of each other (the lagoon
+  // days repeat a vaporetto pier) from framing them at street level.
+  leafletMap.fitBounds(mapFitPts, { padding:[30,30], maxZoom:16 });
+  mapFitPending = false;
+  return true;
+}
 
 /* =========================================================
    HELPERS
@@ -1616,7 +1635,11 @@ function renderDayPanel(){
     btnMap.classList.toggle('active', mode === 'map');
     btnList.setAttribute('aria-pressed', mode === 'list');
     btnMap.setAttribute('aria-pressed', mode === 'map');
-    if(mode === 'map') setTimeout(() => { if(leafletMap) leafletMap.invalidateSize(); }, 60);
+    if(mode === 'map') setTimeout(() => {
+      if(!leafletMap) return;
+      leafletMap.invalidateSize();
+      if(mapFitPending) fitMapToDay(); // first reveal: the pane finally has a size
+    }, 60);
   }
   btnList.addEventListener('click', () => applyPaneMode('list'));
   btnMap.addEventListener('click', () => applyPaneMode('map'));
@@ -2007,9 +2030,15 @@ function renderMap(day, sched){
     pts.push([hotel.lat, hotel.lng]);
   }
 
+  mapFitPts = pts;
+  mapFitPending = false;
   if(pts.length > 1){
     L.polyline(pts, { color: cityColor, weight: 3, dashArray: '6 6', opacity: 0.8 }).addTo(leafletMap);
-    leafletMap.fitBounds(pts, { padding: [30,30] });
+    if(!fitMapToDay()){
+      // Hidden pane: park the map on the day's centre so it isn't left at max
+      // zoom over one arbitrary stop if the re-fit never gets a chance to run.
+      leafletMap.setView(L.latLngBounds(pts).getCenter(), 13);
+    }
   } else if(pts.length === 1){
     leafletMap.setView(pts[0], 15);
   } else {
@@ -2351,7 +2380,11 @@ function setView(view){
   document.getElementById('view-bin').classList.toggle('hidden', view !== 'bin');
   document.getElementById('view-optional').classList.toggle('hidden', view !== 'optional');
   document.getElementById('view-info').classList.toggle('hidden', view !== 'info');
-  if(view === 'days') setTimeout(() => { if(leafletMap) leafletMap.invalidateSize(); }, 50);
+  if(view === 'days') setTimeout(() => {
+    if(!leafletMap) return;
+    leafletMap.invalidateSize();
+    if(mapFitPending) fitMapToDay();
+  }, 50);
   if(view === 'bin') renderBin();
   if(view === 'optional') renderOptional();
 }
