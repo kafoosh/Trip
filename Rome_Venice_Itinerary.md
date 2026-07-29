@@ -34,6 +34,7 @@ Pack layers: warm midday, cool mornings/evenings, light rain jacket.
 |---|---|---|
 | Afternoon | Arrive, check in | — |
 | Evening | Wander Trastevere, dinner | 2.5-3 hrs |
+| Evening | **Tiber Island (Isola Tiberina)** loop — two bridges from Trastevere, Assassin's Creed: Brotherhood hideout | 40 min |
 | Optional | **Gianicolo (Janiculum) Hill** sunset walk (15 min uphill from Trastevere) | 45 min |
 
 **Dinner (Trastevere):**
