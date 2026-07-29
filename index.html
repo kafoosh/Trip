@@ -136,6 +136,30 @@
   }
   .toplinks button.active{background:var(--ink);color:var(--paper-card);}
   .toplinks button:disabled{opacity:.35; cursor:default;}
+  #cloud-chip{border-color:var(--venice); color:var(--venice-dark);}
+  #cloud-chip.bad{border-color:var(--rome); color:var(--rome-dark);}
+
+  /* ---------- Share & sync ---------- */
+  .cloud-state{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    color:var(--ink-soft);
+    margin:10px 0 0;
+  }
+  .cloud-state.bad{color:var(--rome-dark);}
+  .cloud-link-row{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;}
+  .cloud-link-row input{
+    flex:1 1 260px; min-width:0;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:9px;
+    background:var(--paper-card);
+    color:var(--ink);
+  }
+  .cloud-btn-row{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  .cloud-warn{font-size:13px; color:var(--ink-soft); margin:12px 0 0;}
 
   /* ---------- Day tabs ---------- */
   .daytabs{
@@ -343,21 +367,6 @@
   .bin-row .stop-illustration{background:linear-gradient(155deg, var(--gold), #8a6414);}
   .bin-row .manage-row{margin-top:0;}
 
-  .sync-form{
-    display:grid;
-    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
-    gap:8px;
-    margin-top:10px;
-  }
-  .sync-form input{
-    font-family:'IBM Plex Mono', monospace;
-    font-size:12px;
-    padding:8px 10px;
-    border-radius:8px;
-    border:1px solid var(--line);
-    background:#fff;
-    color:var(--ink);
-  }
 
   .add-location-form{ display:flex; flex-direction:column; gap:12px; margin-top:14px; }
   .add-location-form label{
@@ -538,8 +547,6 @@
     .bin-row .restore-btn{ min-height:40px; padding:8px 16px; }
 
     .infogrid{ padding:16px 16px 22px; grid-template-columns:1fr; gap:12px; }
-    .sync-form{ grid-template-columns:1fr; }
-    .sync-form input{ min-height:44px; }
 
     /* Modals: full-height sheet feel */
     .modal-overlay{ padding:0; align-items:flex-end; }
@@ -786,6 +793,7 @@
     <button id="btn-view-optional">Optional</button>
     <button id="btn-view-info">Trip Info</button>
     <button id="undo-btn" title="Undo last change" disabled>↺ Undo</button>
+    <button id="cloud-chip" class="hidden" title="Sync status — opens Trip Info">● Shared</button>
   </div>
 </header>
 
@@ -1220,7 +1228,6 @@ const DEFAULT_ORDERS = {};
 DAYS.forEach(d => { DEFAULT_ORDERS[d.id] = d.stops.map(s => s.id); });
 
 const STORAGE_KEY = 'romeVeniceTrip_v3';
-const GITHUB_CONFIG_KEY = 'romeVeniceTrip_githubConfig';
 
 const state = {
   currentDayIndex: 0,
@@ -1231,103 +1238,7 @@ const state = {
   undoStack: [], // array of {orders, bin} snapshots, most recent last
   customCounter: 0,
   mobilePane: 'list',
-  github: { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null },
 };
-
-function utf8ToBase64(str){ return btoa(unescape(encodeURIComponent(str))); }
-function base64ToUtf8(str){ return decodeURIComponent(escape(atob(str.replace(/\n/g,'')))); }
-
-function loadGithubConfig(){
-  try{
-    const raw = localStorage.getItem(GITHUB_CONFIG_KEY);
-    if(raw){
-      const cfg = JSON.parse(raw);
-      Object.assign(state.github, cfg);
-    }
-  } catch(e){ /* ignore */ }
-}
-function saveGithubConfig(){
-  const { owner, repo, branch, path, token } = state.github;
-  try{ localStorage.setItem(GITHUB_CONFIG_KEY, JSON.stringify({ owner, repo, branch, path, token })); } catch(e){}
-}
-function githubConfigured(){
-  return !!(state.github.owner && state.github.repo && state.github.token);
-}
-
-async function fetchRemoteState(){
-  if(!githubConfigured()) return;
-  const { owner, repo, branch, path, token } = state.github;
-  try{
-    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}?ref=${branch}`, {
-      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json' }
-    });
-    if(res.status === 404){
-      state.github.status = 'connected'; state.github.error = null;
-      return; // no remote file yet — first save will create it
-    }
-    if(!res.ok){ throw new Error('GitHub GET failed: ' + res.status); }
-    const data = await res.json();
-    state.github.sha = data.sha;
-    const parsed = JSON.parse(base64ToUtf8(data.content));
-    if(parsed.orders) Object.assign(state.orders, parsed.orders);
-    if(Array.isArray(parsed.bin)) state.bin = parsed.bin;
-    if(parsed.selectedVeniceHotel && HOTELS[parsed.selectedVeniceHotel]) state.selectedVeniceHotel = parsed.selectedVeniceHotel;
-    if(parsed.customStops) Object.assign(STOPS_BY_ID, parsed.customStops);
-    if(typeof parsed.customCounter === 'number') state.customCounter = parsed.customCounter;
-    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
-  } catch(e){
-    state.github.status = 'error'; state.github.error = e.message || String(e);
-  }
-}
-
-let syncTimer = null;
-function scheduleGithubSync(){
-  if(!githubConfigured()) return;
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(pushRemoteState, 1200);
-}
-async function pushRemoteState(){
-  if(!githubConfigured()) return;
-  const { owner, repo, branch, path, token } = state.github;
-  const customStops = {};
-  Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
-  const payload = JSON.stringify({
-    orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
-    customStops, customCounter: state.customCounter
-  }, null, 2);
-  try{
-    const body = {
-      message: 'Update trip state — ' + new Date().toISOString(),
-      content: utf8ToBase64(payload),
-      branch
-    };
-    if(state.github.sha) body.sha = state.github.sha;
-    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`, {
-      method: 'PUT',
-      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    if(!res.ok){
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error('GitHub PUT failed: ' + res.status + (errBody.message ? ' — ' + errBody.message : ''));
-    }
-    const data = await res.json();
-    state.github.sha = data.content.sha;
-    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
-  } catch(e){
-    state.github.status = 'error'; state.github.error = e.message || String(e);
-  }
-  updateSyncStatusUI();
-}
-function updateSyncStatusUI(){
-  const el = document.getElementById('sync-status');
-  if(!el) return;
-  if(!githubConfigured()){ el.textContent = 'Not connected.'; return; }
-  if(state.github.status === 'error'){ el.textContent = 'Error: ' + state.github.error; el.style.color = '#b23'; return; }
-  el.style.color = '';
-  const t = state.github.lastSync ? new Date(state.github.lastSync).toLocaleTimeString() : 'never yet';
-  el.textContent = 'Connected — last synced ' + t + '.';
-}
 
 function loadState(){
   DAYS.forEach(d => { state.orders[d.id] = DEFAULT_ORDERS[d.id].slice(); });
@@ -1342,13 +1253,17 @@ function loadState(){
       if(typeof saved.customCounter === 'number') state.customCounter = saved.customCounter;
     }
   } catch(e){ console.warn('Could not load saved trip state', e); }
+  reconcileMissingStops();
+}
 
-  // A stop added to the itinerary after a visitor last saved isn't in their stored
-  // order, and isn't in the bin either — without this it would simply never appear.
-  // Splice any genuinely missing stop into its default day, next to whichever
-  // default-order neighbour is still there, leaving the visitor's own reordering
-  // alone. "Missing" has to mean missing from EVERY day and the bin, or a stop the
-  // visitor moved to another day would be duplicated back into its original one.
+// A stop added to the itinerary after a visitor last saved isn't in their stored
+// order, and isn't in the bin either — without this it would simply never appear.
+// Splice any genuinely missing stop into its default day, next to whichever
+// default-order neighbour is still there, leaving the visitor's own reordering
+// alone. "Missing" has to mean missing from EVERY day and the bin, or a stop the
+// visitor moved to another day would be duplicated back into its original one.
+// Runs for shared rooms too: a room created before a stop existed still gets it.
+function reconcileMissingStops(){
   const placed = new Set(state.bin);
   DAYS.forEach(d => (state.orders[d.id] || []).forEach(id => placed.add(id)));
   DAYS.forEach(d => {
@@ -1366,17 +1281,202 @@ function loadState(){
     });
   });
 }
-function saveState(){
+function customStopsSnapshot(){
+  const customStops = {};
+  Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
+  return customStops;
+}
+// Write to this browser only. Applying an incoming change from another device
+// uses this rather than saveState(), so it doesn't bounce straight back out.
+function persistLocal(){
   try{
-    const customStops = {};
-    Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
-      customStops, customCounter: state.customCounter
+      customStops: customStopsSnapshot(), customCounter: state.customCounter
     }));
   } catch(e){ console.warn('Could not save trip state', e); }
-  scheduleGithubSync();
 }
+function saveState(){
+  persistLocal();
+  scheduleCloudPush();
+}
+/* =========================================================
+   SHARED ROOMS (Cloud Firestore)
+
+   The trip code in the URL (#trip=…) is the only key there is: anyone
+   holding the link edits the same itinerary, on any device, with no
+   accounts and no sign-in screen. Firestore is loaded as a module and
+   handed to us through window.__attachCloud, so if it never arrives —
+   offline, blocked, misconfigured — the page carries on exactly as it
+   did before, as a local-only itinerary in this browser.
+   ========================================================= */
+let cloudApi = null;      // filled in by the module script once Firestore loads
+let cloudUnsub = null;    // tears down the active listener
+let cloudPushTimer = null;
+// Identifies this tab, so an update we made ourselves isn't announced back to us.
+const CLIENT_ID = Math.random().toString(36).slice(2, 10);
+
+const cloud = { room: null, status: 'local', error: null, lastSync: null, note: null };
+
+function newRoomCode(){
+  // 16 chars of [a-z0-9], satisfying the ^[a-z0-9]{12,40}$ the security rules want.
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+}
+function roomFromUrl(){
+  const m = /[#&]trip=([a-z0-9]{12,40})/.exec(location.hash || '');
+  return m ? m[1] : null;
+}
+function shareUrl(code){
+  return location.origin + location.pathname + '#trip=' + code;
+}
+function cloudErrorMessage(e){
+  const code = (e && e.code) || '';
+  if(code === 'auth/operation-not-allowed')
+    return 'Anonymous sign-in is switched off for this Firebase project — turn it on under Authentication → Sign-in method.';
+  if(code === 'permission-denied')
+    return 'Firestore refused the request. Check the security rules have been published.';
+  if(code === 'unavailable' || code === 'auth/network-request-failed')
+    return 'Can’t reach Firestore. Changes are saved on this device and will go up when the connection returns.';
+  return (e && e.message) || String(e);
+}
+function setCloudStatus(status, error){
+  cloud.status = status;
+  cloud.error = error || null;
+  if(status === 'synced') cloud.lastSync = Date.now();
+  renderCloudUI();
+}
+
+// Exactly the keys the security rules allow — nothing else may be written.
+function cloudPayload(){
+  return {
+    orders: state.orders,
+    bin: state.bin,
+    selectedVeniceHotel: state.selectedVeniceHotel,
+    customStops: customStopsSnapshot(),
+    customCounter: state.customCounter,
+    updatedBy: CLIENT_ID,
+    updatedAt: cloudApi.serverTimestamp(),
+  };
+}
+function applyRemote(data){
+  if(!data) return;
+  if(data.orders) Object.assign(state.orders, data.orders);
+  if(Array.isArray(data.bin)) state.bin = data.bin;
+  if(data.selectedVeniceHotel && HOTELS[data.selectedVeniceHotel]) state.selectedVeniceHotel = data.selectedVeniceHotel;
+  if(data.customStops) Object.assign(STOPS_BY_ID, data.customStops);
+  if(typeof data.customCounter === 'number') state.customCounter = data.customCounter;
+  reconcileMissingStops();
+  persistLocal();   // not saveState() — that would echo this straight back up
+  renderAll();
+  renderInfo();
+}
+
+window.__attachCloud = function(api){
+  cloudApi = api;
+  const code = roomFromUrl();
+  if(code) joinRoom(code);
+  else renderCloudUI();
+};
+window.__cloudFailed = function(e){
+  setCloudStatus(roomFromUrl() ? 'error' : 'local', cloudErrorMessage(e));
+};
+
+async function joinRoom(code){
+  if(!cloudApi) return;
+  cloud.room = code;
+  setCloudStatus('connecting');
+  try{
+    await cloudApi.signIn();
+    if(cloudUnsub){ cloudUnsub(); cloudUnsub = null; }
+    let seeded = false;
+    let firstSnapshot = true;   // the initial load is not "someone else changed it"
+    cloudUnsub = cloudApi.subscribe(code, snap => {
+      if(snap.pending) return;            // our own write, echoing back optimistically
+      if(!snap.exists){
+        // A link to a room that was never written — adopt it and seed from here.
+        if(!seeded){ seeded = true; pushNow(); }
+        return;
+      }
+      seeded = true;
+      if(snap.data && snap.data.updatedBy === CLIENT_ID){ setCloudStatus('synced'); return; }
+      applyRemote(snap.data);
+      if(!firstSnapshot){
+        cloud.note = 'Just updated from another device';
+        clearTimeout(cloud.noteTimer);
+        cloud.noteTimer = setTimeout(() => { cloud.note = null; renderCloudUI(); }, 5000);
+      }
+      firstSnapshot = false;
+      setCloudStatus('synced');
+    }, e => setCloudStatus('error', cloudErrorMessage(e)));
+    setCloudStatus('synced');
+  } catch(e){
+    setCloudStatus('error', cloudErrorMessage(e));
+  }
+}
+async function createRoom(){
+  if(!cloudApi){
+    setCloudStatus('error', 'Sync hasn’t loaded — check your connection and reload the page.');
+    return;
+  }
+  const code = newRoomCode();
+  history.replaceState(null, '', shareUrl(code));
+  await joinRoom(code);
+  await pushNow();
+}
+function leaveRoom(){
+  if(cloudUnsub){ cloudUnsub(); cloudUnsub = null; }
+  clearTimeout(cloudPushTimer);
+  cloud.room = null; cloud.note = null;
+  history.replaceState(null, '', location.origin + location.pathname);
+  setCloudStatus('local');
+}
+function scheduleCloudPush(){
+  if(!cloud.room || !cloudApi) return;
+  clearTimeout(cloudPushTimer);
+  cloudPushTimer = setTimeout(pushNow, 800);
+}
+async function pushNow(){
+  if(!cloud.room || !cloudApi) return;
+  try{
+    await cloudApi.write(cloud.room, cloudPayload());
+    setCloudStatus('synced');
+  } catch(e){
+    setCloudStatus('error', cloudErrorMessage(e));
+  }
+}
+
+function cloudStatusText(){
+  if(cloud.status === 'error') return 'Sync problem: ' + cloud.error;
+  if(cloud.status === 'connecting') return 'Connecting…';
+  if(cloud.status === 'synced'){
+    const t = cloud.lastSync ? new Date(cloud.lastSync).toLocaleTimeString() : '';
+    return (cloud.note ? cloud.note + ' · ' : '') + 'Shared and syncing' + (t ? ' · last change ' + t : '') + '.';
+  }
+  return 'This itinerary is saved in this browser only.';
+}
+function renderCloudUI(){
+  const chip = document.getElementById('cloud-chip');
+  if(chip){
+    const on = cloud.status !== 'local';
+    chip.classList.toggle('hidden', !on);
+    chip.classList.toggle('bad', cloud.status === 'error');
+    chip.textContent = cloud.status === 'error' ? '⚠ Sync problem'
+      : cloud.status === 'connecting' ? '◌ Connecting…'
+      : cloud.note ? '↻ Updated elsewhere' : '● Shared';
+  }
+  const stateEl = document.getElementById('cloud-state');
+  if(!stateEl) return;   // Info tab isn't rendered yet
+  stateEl.textContent = cloudStatusText();
+  stateEl.classList.toggle('bad', cloud.status === 'error');
+  const inRoom = !!cloud.room;
+  document.getElementById('cloud-link-row').classList.toggle('hidden', !inRoom);
+  document.getElementById('cloud-create').classList.toggle('hidden', inRoom);
+  document.getElementById('cloud-leave').classList.toggle('hidden', !inRoom);
+  if(inRoom) document.getElementById('cloud-link').value = shareUrl(cloud.room);
+}
+
 function pushUndo(){
   state.undoStack.push(JSON.parse(JSON.stringify({ orders: state.orders, bin: state.bin })));
   if(state.undoStack.length > 30) state.undoStack.shift();
@@ -2121,62 +2221,41 @@ function renderInfo(){
     </div>
     <div class="infocard">
       <h3>Your changes are saved automatically</h3>
-      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. It does <b>not</b> sync between devices or browsers on its own — see "Site-wide sync" below to fix that.</p>
+      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. To carry it between devices, or share it with someone, use the share link below.</p>
       <button class="reset-btn" id="reset-all-btn" style="margin-top:8px;">Reset entire trip to default</button>
     </div>
     <div class="infocard" style="grid-column:1/-1;">
-      <h3>Site-wide sync (GitHub)</h3>
-      <p>Since this is a single-user site, changes can be written straight back into your GitHub repo — the canonical copy lives in a small <code>trip-state.json</code> file alongside <code>index.html</code>, and every device that loads the site with sync configured will read and write the same file. GitHub Pages will show the update within a minute or two of each save.</p>
-      <p><b>Security note:</b> the token below is stored only in this browser's local storage and used only to call GitHub's API directly from your browser — it never touches any third-party server. Still, use a <b>fine-grained</b> personal access token scoped to <i>only this one repo</i> with <i>Contents: read and write</i> permission — not a broad classic token. Anyone with access to this browser (or its local storage) could use the token, so don't set this up on a shared or public device.</p>
-      <div class="sync-form">
-        <input type="text" id="gh-owner" placeholder="GitHub username" />
-        <input type="text" id="gh-repo" placeholder="Repo name" />
-        <input type="text" id="gh-branch" placeholder="Branch (default: main)" />
-        <input type="text" id="gh-path" placeholder="File path (default: trip-state.json)" />
-        <input type="password" id="gh-token" placeholder="Fine-grained personal access token" />
+      <h3>Share &amp; sync across devices</h3>
+      <p>Create a share link and this itinerary moves to the cloud. Open that link on your phone, on a laptop, or send it to whoever you're travelling with — everyone sees the same plan, and edits show up on the other devices within a second or two. No accounts, no sign-in: the link <i>is</i> the key.</p>
+      <p id="cloud-state" class="cloud-state">This itinerary is saved in this browser only.</p>
+      <div id="cloud-link-row" class="cloud-link-row hidden">
+        <input type="text" id="cloud-link" readonly aria-label="Share link" />
+        <button class="reset-btn" id="cloud-copy">Copy link</button>
       </div>
-      <button class="reset-btn" id="gh-save-btn" style="margin-top:8px;">Save & connect</button>
-      <button class="reset-btn" id="gh-sync-now-btn" style="margin-top:8px;">Sync now</button>
-      <button class="reset-btn" id="gh-disconnect-btn" style="margin-top:8px;">Disconnect</button>
-      <p id="sync-status" style="margin-top:8px; font-family:'IBM Plex Mono', monospace; font-size:12px;">Not connected.</p>
+      <div class="cloud-btn-row">
+        <button class="reset-btn" id="cloud-create">Create a share link</button>
+        <button class="reset-btn hidden" id="cloud-leave">Stop syncing</button>
+      </div>
+      <p class="cloud-warn"><b>Worth knowing:</b> anyone holding the link can edit the trip, and a link that gets out can't be revoked — you'd have to create a new one and re-share it. Two people editing the same day at once is resolved last-change-wins, so it's worth not rearranging the same day simultaneously. "Stop syncing" only detaches this browser; it doesn't delete the shared copy.</p>
     </div>
   `;
 
   document.getElementById('reset-all-btn').addEventListener('click', resetEntireTrip);
-
-  document.getElementById('gh-owner').value = state.github.owner;
-  document.getElementById('gh-repo').value = state.github.repo;
-  document.getElementById('gh-branch').value = state.github.branch;
-  document.getElementById('gh-path').value = state.github.path;
-  document.getElementById('gh-token').value = state.github.token;
-  updateSyncStatusUI();
-
-  document.getElementById('gh-save-btn').addEventListener('click', async () => {
-    state.github.owner = document.getElementById('gh-owner').value.trim();
-    state.github.repo = document.getElementById('gh-repo').value.trim();
-    state.github.branch = document.getElementById('gh-branch').value.trim() || 'main';
-    state.github.path = document.getElementById('gh-path').value.trim() || 'trip-state.json';
-    state.github.token = document.getElementById('gh-token').value.trim();
-    saveGithubConfig();
-    document.getElementById('sync-status').textContent = 'Connecting…';
-    await fetchRemoteState();
-    renderAll();
-    updateSyncStatusUI();
+  document.getElementById('cloud-create').addEventListener('click', createRoom);
+  document.getElementById('cloud-leave').addEventListener('click', leaveRoom);
+  document.getElementById('cloud-copy').addEventListener('click', async () => {
+    const input = document.getElementById('cloud-link');
+    const btn = document.getElementById('cloud-copy');
+    try{
+      await navigator.clipboard.writeText(input.value);
+    } catch(e){
+      input.select();               // clipboard API needs https/permission; fall back
+      try{ document.execCommand('copy'); } catch(e2){}
+    }
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy link'; }, 1500);
   });
-  document.getElementById('gh-sync-now-btn').addEventListener('click', async () => {
-    document.getElementById('sync-status').textContent = 'Syncing…';
-    await pushRemoteState();
-  });
-  document.getElementById('gh-disconnect-btn').addEventListener('click', () => {
-    state.github = { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null };
-    localStorage.removeItem(GITHUB_CONFIG_KEY);
-    document.getElementById('gh-owner').value = '';
-    document.getElementById('gh-repo').value = '';
-    document.getElementById('gh-branch').value = '';
-    document.getElementById('gh-path').value = '';
-    document.getElementById('gh-token').value = '';
-    updateSyncStatusUI();
-  });
+  renderCloudUI();
 }
 
 /* =========================================================
@@ -2392,6 +2471,7 @@ document.getElementById('btn-view-days').addEventListener('click', () => setView
 document.getElementById('btn-view-bin').addEventListener('click', () => setView('bin'));
 document.getElementById('btn-view-optional').addEventListener('click', () => setView('optional'));
 document.getElementById('btn-view-info').addEventListener('click', () => setView('info'));
+document.getElementById('cloud-chip').addEventListener('click', () => setView('info'));
 document.getElementById('undo-btn').addEventListener('click', undo);
 
 // Cards are armed for dragging only while their ⠿ handle is held. If the press ends
@@ -2409,14 +2489,73 @@ function renderAll(){
 
 async function init(){
   loadState();
-  loadGithubConfig();
-  if(githubConfigured()){
-    await fetchRemoteState();
+  // Opened via a share link: say so straight away rather than flashing
+  // "saved in this browser only" until the Firestore module lands.
+  if(roomFromUrl()){
+    cloud.room = roomFromUrl();
+    setCloudStatus('connecting');
+    setTimeout(() => {
+      if(!cloudApi) setCloudStatus('error', 'Sync didn’t load. Check the connection and reload — your own changes are still saved on this device.');
+    }, 12000);
   }
   renderAll();
   renderInfo();
 }
 init();
+</script>
+
+<!-- =========================================================
+     FIRESTORE LOADER
+
+     Kept in a module of its own so the page above can stay a plain
+     script. Module scripts are deferred, so by the time this runs the
+     page has already rendered from local storage — the shared copy then
+     arrives a moment later. Every failure path ends at __cloudFailed,
+     which leaves the itinerary working as a local-only one.
+
+     The values below are public project identifiers, not secrets:
+     what actually guards the data is the Firestore security rules.
+     ========================================================= -->
+<script type="module">
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAfLN0y1NXb_Tvc6Nx41PpzOhNCNbcRlsc",
+    authDomain: "trip-42fe3.firebaseapp.com",
+    projectId: "trip-42fe3",
+    storageBucket: "trip-42fe3.firebasestorage.app",
+    messagingSenderId: "386355490769",
+    appId: "1:386355490769:web:d14bdf78181f781265faf0"
+  };
+  const SDK = 'https://www.gstatic.com/firebasejs/10.12.2';
+
+  try{
+    const [appMod, authMod, fsMod] = await Promise.all([
+      import(`${SDK}/firebase-app.js`),
+      import(`${SDK}/firebase-auth.js`),
+      import(`${SDK}/firebase-firestore.js`),
+    ]);
+    const app  = appMod.initializeApp(FIREBASE_CONFIG);
+    const auth = authMod.getAuth(app);
+    const db   = fsMod.getFirestore(app);
+
+    window.__attachCloud({
+      serverTimestamp: fsMod.serverTimestamp,
+      signIn: () => auth.currentUser
+        ? Promise.resolve(auth.currentUser)
+        : authMod.signInAnonymously(auth),
+      // merge:true so two people editing different days merge instead of
+      // one overwriting the other's whole itinerary.
+      write: (code, payload) =>
+        fsMod.setDoc(fsMod.doc(db, 'trips', code), payload, { merge: true }),
+      subscribe: (code, onData, onError) =>
+        fsMod.onSnapshot(fsMod.doc(db, 'trips', code), snap => onData({
+          exists: snap.exists(),
+          pending: snap.metadata.hasPendingWrites,
+          data: snap.data(),
+        }), onError),
+    });
+  } catch(e){
+    window.__cloudFailed(e);
+  }
 </script>
 </body>
 </html>
