@@ -111,6 +111,7 @@
     transition:.15s;
   }
   .toplinks button.active{background:var(--ink);color:var(--paper-card);}
+  .toplinks button:disabled{opacity:.35; cursor:default;}
 
   /* ---------- Day tabs ---------- */
   .daytabs{
@@ -281,6 +282,81 @@
   .stop-number.rome{background:var(--rome);}
   .stop-number.venice{background:var(--venice);}
   .stop-number.no-pin{background:var(--line);color:var(--ink-soft);}
+
+  .manage-row{
+    display:flex; align-items:center; gap:6px;
+    margin-top:8px;
+  }
+  .move-to-day{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11px;
+    padding:4px 6px;
+    border-radius:6px;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink-soft);
+    max-width:150px;
+  }
+  .bin-btn{
+    font-size:12px;
+    padding:4px 8px;
+    border-radius:6px;
+    border:1px solid var(--line);
+    background:#fff;
+    cursor:pointer;
+  }
+  .bin-btn:hover{background:#f4d9d9; border-color:#c0645f;}
+
+  .bin-list{padding:16px 22px 26px;}
+  .bin-row{
+    display:flex; gap:12px; align-items:center;
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:12px; margin-bottom:8px; flex-wrap:wrap;
+  }
+  .bin-row .stop-illustration{background:linear-gradient(155deg, var(--gold), #8a6414);}
+  .bin-row .manage-row{margin-top:0;}
+
+  .sync-form{
+    display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(180px,1fr));
+    gap:8px;
+    margin-top:10px;
+  }
+  .sync-form input{
+    font-family:'IBM Plex Mono', monospace;
+    font-size:12px;
+    padding:8px 10px;
+    border-radius:8px;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink);
+  }
+
+  .add-location-form{ display:flex; flex-direction:column; gap:12px; margin-top:14px; }
+  .add-location-form label{
+    display:flex; flex-direction:column; gap:4px;
+    font-family:'IBM Plex Mono', monospace;
+    font-size:11.5px;
+    color:var(--ink-soft);
+  }
+  .add-location-form input, .add-location-form select, .add-location-form textarea{
+    font-family:'Work Sans', sans-serif;
+    font-size:14px;
+    padding:8px 10px;
+    border-radius:8px;
+    border:1px solid var(--line);
+    background:#fff;
+    color:var(--ink);
+    resize:vertical;
+  }
+  .al-coords{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .al-hint{ font-size:12px; color:var(--ink-soft); margin:-4px 0 0; }
+  .al-tags{ display:flex; gap:16px; flex-direction:row; }
+  .al-tags label{ flex-direction:row; align-items:center; gap:6px; font-size:13px; }
+
+  .rome-bar .hotel-opt{background:var(--rome-tint); border-color:var(--rome); color:var(--rome-dark);}
+  .rome-bar{background:var(--rome-tint);}
+  .rome-bar .hotel-toggle-label{color:var(--rome-dark);}
 
   .stop-main{flex:1;min-width:0;}
   .stop-time-row{
@@ -494,7 +570,9 @@
   </div>
   <div class="toplinks">
     <button id="btn-view-days" class="active">Day by Day</button>
+    <button id="btn-view-bin">Bin</button>
     <button id="btn-view-info">Trip Info</button>
+    <button id="undo-btn" title="Undo last change" disabled>↺ Undo</button>
   </div>
 </header>
 
@@ -503,6 +581,13 @@
   <section id="view-days">
     <div class="daytabs" id="daytabs"></div>
     <div class="daypanel" id="daypanel"></div>
+  </section>
+
+  <section id="view-bin" class="hidden">
+    <div class="daypanel" style="margin-top:22px;">
+      <div class="daypanel-head"><h2>Bin</h2></div>
+      <div id="bin-list" class="bin-list"></div>
+    </div>
   </section>
 
   <section id="view-info" class="hidden">
@@ -530,6 +615,44 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="add-location-overlay">
+  <div class="modal-box" id="add-location-box">
+    <button class="modal-close" id="add-location-close" aria-label="Close">✕</button>
+    <div class="modal-content">
+      <h3 class="modal-title">Add a location</h3>
+      <form id="add-location-form" class="add-location-form">
+        <label>Name<input type="text" id="al-name" required></label>
+        <label>Day<select id="al-day"></select></label>
+        <label>Category
+          <select id="al-cat">
+            <option value="landmark">Landmark</option>
+            <option value="museum">Museum</option>
+            <option value="church">Church</option>
+            <option value="park">Park</option>
+            <option value="view">Viewpoint</option>
+            <option value="food">Food</option>
+            <option value="shop">Shopping</option>
+          </select>
+        </label>
+        <label>Duration (minutes)<input type="number" id="al-dur" value="60" min="5" step="5" required></label>
+        <div class="al-coords">
+          <label>Latitude<input type="text" id="al-lat" placeholder="e.g. 41.8986" required></label>
+          <label>Longitude<input type="text" id="al-lng" placeholder="e.g. 12.4769" required></label>
+        </div>
+        <p class="al-hint">Tip: right-click a spot on Google Maps and click the coordinates to copy them.</p>
+        <label>Short description<textarea id="al-desc" rows="2" required></textarea></label>
+        <label>Longer history/trivia (optional, shown in the popup)<textarea id="al-detail" rows="3"></textarea></label>
+        <label>Photo URL (optional)<input type="text" id="al-img" placeholder="https://…"></label>
+        <div class="al-tags">
+          <label><input type="checkbox" id="al-tag-ac"> ⚔ Assassin's Creed</label>
+          <label><input type="checkbox" id="al-tag-ad"> 📖 Angels & Demons</label>
+        </div>
+        <button type="submit" class="reset-btn">Add to day</button>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
 /* =========================================================
    DATA
@@ -540,6 +663,13 @@ const ICONS = {
 };
 
 const TAGLABEL = { ac:'⚔ Assassin\'s Creed', ad:'📖 Angels & Demons' };
+
+// Rome hotel — fixed, no toggle (only one option currently).
+const ROME_HOTEL = {
+  id:'tribune', name:'The Tribune, JdV by Hyatt', mode:'walk',
+  lat:41.9053, lng:12.4886,
+  desc:'Near the Spanish Steps and Via Veneto — Rome base for the trip.'
+};
 
 // Venice hotel options — switching this changes travel times to/from the hotel
 // (JW Marriott is a private-island resort reachable only by boat shuttle).
@@ -556,148 +686,201 @@ const HOTELS = {
     desc:'A private-island luxury resort on Isola delle Rose — every trip in or out is by the hotel\u2019s boat shuttle, roughly 15\u201320 minutes each way to St. Mark\u2019s Square.'
   }
 };
+function getActiveHotel(city){
+  return city === 'rome' ? ROME_HOTEL : HOTELS[state.selectedVeniceHotel];
+}
 
 
 // stop: {id, name, cat, dur (minutes), lat, lng, desc, tags:[]}
 const DAYS = [
 { id:1, city:'rome', title:'Arrival & Trastevere', start:'15:00', stops:[
-  {id:'r1-1', name:'Check in — The Tribune, JdV by Hyatt', cat:'hotel', dur:20, lat:41.9053, lng:12.4886, img:'https://assets.hyatt.com/content/dam/hyatt/hyattdam/images/2025/07/23/0432/ROMJD-P0178-King-Bed-Premium-View.jpg/ROMJD-P0178-King-Bed-Premium-View.16x9.jpg?imwidth=2560',
+{id:'r1-1', name:'Check in — The Tribune, JdV by Hyatt', cat:'hotel', dur:20, lat:41.9053, lng:12.4886, img:'https://assets.hyatt.com/content/dam/hyatt/hyattdam/images/2025/07/23/0432/ROMJD-P0178-King-Bed-Premium-View.jpg/ROMJD-P0178-King-Bed-Premium-View.16x9.jpg?imwidth=2560',
     desc:'Your Rome base for the week — a boutique Hyatt five minutes from the Spanish Steps and Via Veneto.', tags:[]},
-  {id:'r1-2', name:'Wander Trastevere', cat:'landmark', dur:150, lat:41.8899, lng:12.4694, img:'https://www.neverendingvoyage.com/wp-content/uploads/2019/07/trastevere-rome-10.jpg',
-    desc:'Rome\u2019s most atmospheric neighborhood — cobbled lanes and ivy-covered facades that give the city its postcard evening light.', detail:'The name comes from Latin trans Tiberim, ‘across the Tiber’ — for centuries this was Rome’s working-class, immigrant neighborhood, kept apart from the grand imperial city across the river. Its tangle of medieval streets survived largely untouched by later redevelopment, which is why it still feels like the Rome of centuries ago — a look prized by countless film crews shooting “classic Rome” scenes here.', tags:[]},
-  {id:'r1-3', name:'Gianicolo Hill — sunset (optional)', cat:'view', dur:45, lat:41.8916, lng:12.4656, img:'https://www.romeloft.com/wp-content/uploads/2015/11/rome-panorama.jpg',
+  
+{id:'r1-3', name:'Gianicolo Hill — sunset (optional)', cat:'view', dur:45, lat:41.8916, lng:12.4656, img:'https://www.romeloft.com/wp-content/uploads/2015/11/rome-panorama.jpg',
     desc:'Rome\u2019s best sunset viewpoint, looking out over the entire historic center from a hill inhabited since Etruscan times.', detail:'Not one of Rome’s official “seven hills” (it sits across the Tiber, outside the ancient city walls), the Janiculum was still strategically vital — Garibaldi’s forces defended it against French troops here in 1849 during the fight for a short-lived Roman Republic. A cannon still fires from the hill at noon every day, a 19th-century tradition so Romans could set their clocks.', tags:[]},
-  {id:'r1-4', name:'Dinner — Da Enzo al 29', cat:'food', dur:90, lat:41.8886, lng:12.4701, img:'https://gloobles.com/storage/10614/conversions/Qf8AdprNAr8cB1GJseNhMxZhtXon2P-metaZW56bzIuanBn--large.webp',
+  
+{id:'r1-2', name:'Wander Trastevere', cat:'landmark', dur:150, lat:41.8899, lng:12.4694, img:'https://www.neverendingvoyage.com/wp-content/uploads/2019/07/trastevere-rome-10.jpg',
+    desc:'Rome\u2019s most atmospheric neighborhood — cobbled lanes and ivy-covered facades that give the city its postcard evening light.', detail:'The name comes from Latin trans Tiberim, ‘across the Tiber’ — for centuries this was Rome’s working-class, immigrant neighborhood, kept apart from the grand imperial city across the river. Its tangle of medieval streets survived largely untouched by later redevelopment, which is why it still feels like the Rome of centuries ago — a look prized by countless film crews shooting “classic Rome” scenes here.', tags:[]},
+  
+{id:'r1-4', name:'Dinner — Da Enzo al 29', cat:'food', dur:90, lat:41.8886, lng:12.4701, img:'https://gloobles.com/storage/10614/conversions/Qf8AdprNAr8cB1GJseNhMxZhtXon2P-metaZW56bzIuanBn--large.webp',
     desc:'Classic small Roman trattoria in Trastevere. Reservation recommended, it books fast. Budget alt: Ai Marmi. Splurge alt: Zia (Michelin-starred).', tags:[]},
 ]},
-{ id:2, city:'rome', title:'Ancient Rome', start:'08:30', stops:[
-  {id:'r2-1', name:'Colosseum', cat:'landmark', dur:105, lat:41.8902, lng:12.4922, img:'https://cdn-imgix.headout.com/microbrands-content-image/image/e4e2b84ff4e7f818201b1143c7da369e-Colosseum.jpg?auto=compress%2Cformat&q=90&crop=faces&fit=crop',
+{ id:2, city:'rome', title:'Ancient Rome', start:'08:30', hotelBookend:true, stops:[
+{id:'r2-1', name:'Colosseum', cat:'landmark', dur:105, lat:41.8902, lng:12.4922, img:'https://cdn-imgix.headout.com/microbrands-content-image/image/e4e2b84ff4e7f818201b1143c7da369e-Colosseum.jpg?auto=compress%2Cformat&q=90&crop=faces&fit=crop',
     desc:'The largest amphitheater the Roman Empire ever built — and the biggest Assassin\u2019s Creed: Brotherhood set piece. Rome\u2019s most crowded sight; pre-book tickets.', detail:'Completed in 80 AD under Emperor Titus, it held an estimated 50,000–80,000 spectators and used a retractable awning system, operated by sailors, to shade the crowd. Its underground chambers (the hypogeum) held animals and gladiators, raised to the arena floor by a network of pulleys and lifts. It\'s the emotional center of Ridley Scott\'s Gladiator (1998) — though the film\'s interior scenes were actually shot on a built set in Malta and the UK, not here.', tags:['ac']},
-  {id:'r2-2', name:'Roman Forum + Palatine Hill', cat:'landmark', dur:135, lat:41.8925, lng:12.4853, img:'https://amymorgan.co/wp-content/uploads/2019/07/Roman-Forum-and-Palatine-Hill-14.jpg',
+  
+{id:'r2-2', name:'Roman Forum + Palatine Hill', cat:'landmark', dur:135, lat:41.8925, lng:12.4853, img:'https://amymorgan.co/wp-content/uploads/2019/07/Roman-Forum-and-Palatine-Hill-14.jpg',
     desc:'The political and religious heart of ancient Rome, where the Senate met and emperors lived. One combined ticket covers both.', detail:'This was the civic heart of Rome for over a thousand years — the site of triumphal processions, elections, criminal trials, and public oratory, including some of Cicero\'s most famous speeches. The Palatine Hill above it is, by tradition, where Romulus and Remus were found and raised, and where emperors later built their palaces — the word “palace” itself comes from “Palatine.”', tags:['ac']},
-  {id:'r2-3', name:'Lunch — La Taverna dei Fori Imperiali', cat:'food', dur:60, lat:41.8940, lng:12.4870,
+  
+{id:'r2-3', name:'Lunch — La Taverna dei Fori Imperiali', cat:'food', dur:60, lat:41.8940, lng:12.4870,
     desc:'Popular Monti trattoria for classic Roman pasta. Reservation recommended. Budget alt: Taverna Romana. Splurge alt: Aroma (Michelin-starred, Colosseum view).', tags:[]},
-  {id:'r2-4', name:'Circus Maximus (quick stop)', cat:'landmark', dur:12, lat:41.8859, lng:12.4855, img:'https://www.justroma.it/wp-content/uploads/2025/08/Circo-Massimo-guida-Roma.jpg',
-    desc:'Ancient Rome\u2019s chariot-racing stadium — today just an open grassy field with the track outline. A photo stop is enough.', detail:'At its peak this stadium could seat around 150,000 spectators for chariot races — several times the capacity of the Colosseum. It\'s the setting for the famous chariot race in Ben-Hur (1959), though that sequence was actually filmed on a purpose-built set at Rome\'s Cinecittà studios rather than on this spot.', tags:['ac']},
-  {id:'r2-5', name:'Capitoline Museums', cat:'museum', dur:105, lat:41.8931, lng:12.4828, img:'https://www.thetrainline.com/cms/media/4130/italy_rome_piazza-del-campidoglio.jpg?mode=crop&width=1080&height=1080&quality=70',
-    desc:'The world\u2019s oldest public museum, on the hill where Rome was mythically founded, with views back over the Forum.', detail:'Founded in 1471 when Pope Sixtus IV donated a group of ancient bronzes to the people of Rome, it\'s considered the world\'s oldest public museum. Michelangelo redesigned the piazza and its facades in the 16th century, and the museum holds the original bronze she-wolf statue that\'s become Rome\'s civic symbol.', tags:[]},
-  {id:'r2-6', name:'Wander & shop Monti', cat:'shop', dur:90, lat:41.8958, lng:12.4870, img:'https://ilseonthego.com/wp-content/uploads/2025/05/Streets-Monti-Rome-01-768x1024.webp',
+  
+{id:'r2-6', name:'Wander & shop Monti', cat:'shop', dur:90, lat:41.8958, lng:12.4870, img:'https://ilseonthego.com/wp-content/uploads/2025/05/Streets-Monti-Rome-01-768x1024.webp',
     desc:'Rome\u2019s coolest central neighborhood — vintage boutiques and wine bars a few steps from the Colosseum.', tags:[]},
-  {id:'r2-7', name:'Dinner — Hostaria Al Gladiatore', cat:'food', dur:90, lat:41.8895, lng:12.4938,
+  
+{id:'r2-5', name:'Capitoline Museums', cat:'museum', dur:105, lat:41.8931, lng:12.4828, img:'https://www.thetrainline.com/cms/media/4130/italy_rome_piazza-del-campidoglio.jpg?mode=crop&width=1080&height=1080&quality=70',
+    desc:'The world\u2019s oldest public museum, on the hill where Rome was mythically founded, with views back over the Forum.', detail:'Founded in 1471 when Pope Sixtus IV donated a group of ancient bronzes to the people of Rome, it\'s considered the world\'s oldest public museum. Michelangelo redesigned the piazza and its facades in the 16th century, and the museum holds the original bronze she-wolf statue that\'s become Rome\'s civic symbol.', tags:[]},
+  
+{id:'r2-4', name:'Circus Maximus (quick stop)', cat:'landmark', dur:12, lat:41.8859, lng:12.4855, img:'https://www.justroma.it/wp-content/uploads/2025/08/Circo-Massimo-guida-Roma.jpg',
+    desc:'Ancient Rome\u2019s chariot-racing stadium — today just an open grassy field with the track outline. A photo stop is enough.', detail:'At its peak this stadium could seat around 150,000 spectators for chariot races — several times the capacity of the Colosseum. It\'s the setting for the famous chariot race in Ben-Hur (1959), though that sequence was actually filmed on a purpose-built set at Rome\'s Cinecittà studios rather than on this spot.', tags:['ac']},
+  
+{id:'r2-7', name:'Dinner — Hostaria Al Gladiatore', cat:'food', dur:90, lat:41.8895, lng:12.4938,
     desc:'Traditional Roman fare near the Colosseum. Reservation recommended on weekends. Budget alt: Pizzeria alle Carette.', tags:[]},
 ]},
-{ id:3, city:'rome', title:'Castel Sant\u2019Angelo + Vatican', start:'09:00', stops:[
-  {id:'r3-1', name:'Castel Sant\u2019Angelo', cat:'landmark', dur:90, lat:41.9031, lng:12.4663, img:'https://italian-traditions.com/wp-content/uploads/2023/06/castelsantangelo-it.jpg',
+{ id:3, city:'rome', title:'Castel Sant\u2019Angelo + Vatican', start:'09:00', hotelBookend:true, stops:[
+{id:'r3-1', name:'Castel Sant\u2019Angelo', cat:'landmark', dur:90, lat:41.9031, lng:12.4663, img:'https://italian-traditions.com/wp-content/uploads/2023/06/castelsantangelo-it.jpg',
     desc:'Hadrian\u2019s mausoleum turned papal fortress — the climactic set piece of Angels & Demons. Closed Mondays.', detail:'Built by Hadrian as his own mausoleum around 139 AD, it was later converted into a papal fortress, connected to the Vatican by a secret elevated passage called the Passetto di Borgo — used at least once for a real papal escape during the 1527 Sack of Rome. Puccini\'s opera Tosca ends with its heroine leaping from these ramparts, a genuine fixture of Roman opera rather than a modern film reference.', tags:['ad']},
-  {id:'r3-2', name:'Vatican Museums + Sistine Chapel', cat:'museum', dur:200, lat:41.9065, lng:12.4536, img:'https://media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/0f/ba/c1/d8.jpg',
+  
+{id:'r3-2', name:'Vatican Museums + Sistine Chapel', cat:'museum', dur:200, lat:41.9065, lng:12.4536, img:'https://media-cdn.tripadvisor.com/media/attractions-splice-spp-674x446/0f/ba/c1/d8.jpg',
     desc:'One of the world\u2019s greatest art collections, ending in Michelangelo\u2019s ceiling. Book skip-the-line tickets weeks ahead. Closed Sundays.', detail:'Housing roughly 70,000 works across a collection so vast that seeing every piece for just one minute each would take over four years. The Sistine Chapel ceiling took Michelangelo about four years to paint, mostly working alone on scaffolding of his own design — the popular image of him painting flat on his back is only partly accurate.', tags:[]},
-  {id:'r3-3', name:'Lunch near the Vatican', cat:'food', dur:60, lat:41.9057, lng:12.4560, img:'https://www.romeing.it/wp-content/uploads/2025/12/prati-neighbourhood-rome.jpg',
+  
+{id:'r3-3', name:'Lunch near the Vatican', cat:'food', dur:60, lat:41.9057, lng:12.4560, img:'https://www.romeing.it/wp-content/uploads/2025/12/prati-neighbourhood-rome.jpg',
     desc:'Walk a few blocks off Via Cola di Rienzo in Prati for better food than the spots directly outside the Vatican walls.', tags:[]},
-  {id:'r3-4', name:'St. Peter\u2019s Basilica + Square', cat:'church', dur:75, lat:41.9022, lng:12.4539, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTfTnQJzX8IBKA2kgBwQ8bnxw5tJpxdCZHO9hySgIAqSfTGcq24mK8r93Lh&s=10',
+  
+{id:'r3-4', name:'St. Peter\u2019s Basilica + Square', cat:'church', dur:75, lat:41.9022, lng:12.4539, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTfTnQJzX8IBKA2kgBwQ8bnxw5tJpxdCZHO9hySgIAqSfTGcq24mK8r93Lh&s=10',
     desc:'The largest church in Christendom. Look for the small West Ponente relief in the square\u2019s paving — Angels & Demons\u2019 "Altar of Air."', detail:'The largest church in the world by interior volume, built over the traditional burial site of St. Peter himself. Michelangelo designed the dome but died before it was finished; Bernini later added the vast elliptical colonnade in the square, meant to feel like the “maternal arms” of the Church embracing visitors.', tags:['ad']},
 ]},
-{ id:4, city:'rome', title:'Pantheon, Piazzas & Shopping', start:'09:30', stops:[
-  {id:'r4-1', name:'Pantheon', cat:'landmark', dur:45, lat:41.8986, lng:12.4769, img:'https://ik.imagekit.io/travalot/development/resources/attachments/2026/3/28/02b722e0-42e0-11f1-bfe2-8bcedebd6fff.jpg?tr=w-1600,h-1067,c-at_max:f-webp:q-85',
-    desc:'Ancient Rome\u2019s best-preserved building, capped by the largest unreinforced concrete dome ever built. A red-herring "first altar" in Angels & Demons.', detail:'Its dome is still the largest unreinforced concrete dome in the world, nearly 1,900 years after it was built. The 8-meter oculus at the top is the building\'s only light source and has never been covered — rain falls straight through onto a slightly sloped, drained floor. Continuous use since antiquity (first as a temple, then as a church since the 7th century) is largely why it survived intact while other ancient buildings were stripped for materials.', tags:['ad']},
-  {id:'r4-2', name:'Doria Pamphilj Gallery', cat:'museum', dur:75, lat:41.8975, lng:12.4816, img:'https://cdn.getyourguide.com/image/format=auto,fit=crop,gravity=auto,quality=60,width=375,height=375,dpr=2/tour_img/a464c6cf22623721d207afc2cab6e634872c82ef26edc46c8b899121651b8c3e.jpg',
+{ id:4, city:'rome', title:'Pantheon, Piazzas & Shopping', start:'09:30', hotelBookend:true, stops:[
+{id:'r4-2', name:'Doria Pamphilj Gallery', cat:'museum', dur:75, lat:41.8975, lng:12.4816, img:'https://cdn.getyourguide.com/image/format=auto,fit=crop,gravity=auto,quality=60,width=375,height=375,dpr=2/tour_img/a464c6cf22623721d207afc2cab6e634872c82ef26edc46c8b899121651b8c3e.jpg',
     desc:'A private noble family\u2019s art collection that rivals the Vatican\u2019s, minus the crowds. Closed Wednesdays.', detail:'Still privately owned by the Doria Pamphilj family, who live in part of the palace today. Its most famous painting is Velázquez\'s 1650 portrait of Pope Innocent X, notoriously unflattering — the pope reportedly complained it was “too real.” Francis Bacon later obsessively reworked the image in his own “Screaming Pope” series.', tags:[]},
-  {id:'r4-3', name:'Piazza Navona', cat:'landmark', dur:45, lat:41.8992, lng:12.4731, img:'https://www.italyrometour.com/wp-content/uploads/2024/05/four-rivers-fountain-in-rome.jpeg',
+  
+{id:'r4-1', name:'Pantheon', cat:'landmark', dur:45, lat:41.8986, lng:12.4769, img:'https://ik.imagekit.io/travalot/development/resources/attachments/2026/3/28/02b722e0-42e0-11f1-bfe2-8bcedebd6fff.jpg?tr=w-1600,h-1067,c-at_max:f-webp:q-85',
+    desc:'Ancient Rome\u2019s best-preserved building, capped by the largest unreinforced concrete dome ever built. A red-herring "first altar" in Angels & Demons.', detail:'Its dome is still the largest unreinforced concrete dome in the world, nearly 1,900 years after it was built. The 8-meter oculus at the top is the building\'s only light source and has never been covered — rain falls straight through onto a slightly sloped, drained floor. Continuous use since antiquity (first as a temple, then as a church since the 7th century) is largely why it survived intact while other ancient buildings were stripped for materials.', tags:['ad']},
+  
+{id:'r4-3', name:'Piazza Navona', cat:'landmark', dur:45, lat:41.8992, lng:12.4731, img:'https://www.italyrometour.com/wp-content/uploads/2024/05/four-rivers-fountain-in-rome.jpeg',
     desc:'Built over an ancient stadium; centerpiece is Bernini\u2019s Fountain of the Four Rivers — Angels & Demons\u2019 "Altar of Water."', detail:'Built directly over the ruins of the 1st-century Stadium of Domitian, which explains the piazza\'s long, oval shape — you\'re standing in the footprint of an ancient running track. Bernini\'s Fountain of the Four Rivers personifies the Nile, Ganges, Danube, and Río de la Plata, representing four continents known to Europeans at the time.', tags:['ad']},
-  {id:'r4-4', name:'Lunch — Cul de Sac', cat:'food', dur:60, lat:41.8990, lng:12.4725,
+  
+{id:'r4-4', name:'Lunch — Cul de Sac', cat:'food', dur:60, lat:41.8990, lng:12.4725,
     desc:'Wine bar with a full menu just off the piazza.', tags:[]},
-  {id:'r4-5', name:'Trevi Fountain', cat:'landmark', dur:30, lat:41.9009, lng:12.4833, img:'https://www.hotelhasslerroma.com/wp-content/uploads/2025/09/michele-bitetto-2y6ojwauKJI-unsplash-1.jpg',
-    desc:'Rome\u2019s most famous fountain. Visit early morning or after 9pm — it\u2019s packed the rest of the day.', tags:[]},
-  {id:'r4-6', name:'Spanish Steps + Via Condotti shopping', cat:'shop', dur:105, lat:41.9058, lng:12.4823, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS8iWKgZ6Rexlaow9i_YLtZYJH5vcsmOzHNPT8LgUh8gpAIlG71JZ6CA98S&s=10',
-    desc:'An 18th-century staircase leading up to Rome\u2019s grand shopping street.', detail:'Despite the name, the Steps were funded by a French diplomat, not built by Spain — the name comes from the Spanish Embassy that\'s long stood in the piazza below. The poet Keats spent his final months in the house at the foot of the steps and died there in 1821; it\'s now a small museum dedicated to him.', tags:[]},
-  {id:'r4-7', name:'Piazza del Popolo + Santa Maria del Popolo', cat:'church', dur:55, lat:41.9109, lng:12.4763, img:'https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg/3840px-Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg',
+  
+{id:'r4-7', name:'Piazza del Popolo + Santa Maria del Popolo', cat:'church', dur:55, lat:41.9109, lng:12.4763, img:'https://upload.wikimedia.org/wikipedia/commons/thumb/0/09/Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg/3840px-Roma_-_Basilica_di_Santa_Maria_del_Popolo_-_Facade.jpg',
     desc:'The Chigi Chapel here holds Bernini\u2019s Habakkuk and the Angel — Angels & Demons\u2019 "Altar of Earth."', detail:'For centuries this piazza was the first thing travelers saw entering Rome from the north, so popes deliberately made it monumental. Inside the church, the Chigi Chapel was designed by Raphael and finished nearly a century later by Bernini, who added the Habakkuk and the Angel sculpture referenced in Angels & Demons.', tags:['ad']},
-  {id:'r4-8', name:'Dinner — Armando al Pantheon', cat:'food', dur:90, lat:41.8985, lng:12.4772,
+  
+{id:'r4-6', name:'Spanish Steps + Via Condotti shopping', cat:'shop', dur:105, lat:41.9058, lng:12.4823, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS8iWKgZ6Rexlaow9i_YLtZYJH5vcsmOzHNPT8LgUh8gpAIlG71JZ6CA98S&s=10',
+    desc:'An 18th-century staircase leading up to Rome\u2019s grand shopping street.', detail:'Despite the name, the Steps were funded by a French diplomat, not built by Spain — the name comes from the Spanish Embassy that\'s long stood in the piazza below. The poet Keats spent his final months in the house at the foot of the steps and died there in 1821; it\'s now a small museum dedicated to him.', tags:[]},
+  
+{id:'r4-5', name:'Trevi Fountain', cat:'landmark', dur:30, lat:41.9009, lng:12.4833, img:'https://www.hotelhasslerroma.com/wp-content/uploads/2025/09/michele-bitetto-2y6ojwauKJI-unsplash-1.jpg',
+    desc:'Rome\u2019s most famous fountain. Visit early morning or after 9pm — it\u2019s packed the rest of the day.', tags:[]},
+  
+{id:'r4-8', name:'Dinner — Armando al Pantheon', cat:'food', dur:90, lat:41.8985, lng:12.4772,
     desc:'Beloved family-run local spot. Reservation strongly recommended.', tags:[]},
 ]},
-{ id:5, city:'rome', title:'Borghese, Aventine & Repubblica', start:'09:00', stops:[
-  {id:'r5-1', name:'Galleria Borghese', cat:'museum', dur:120, lat:41.9142, lng:12.4923, img:'https://romesite.com/images/galleria_borghese.webp',
+{ id:5, city:'rome', title:'Borghese, Aventine & Repubblica', start:'09:00', hotelBookend:true, stops:[
+{id:'r5-1', name:'Galleria Borghese', cat:'museum', dur:120, lat:41.9142, lng:12.4923, img:'https://romesite.com/images/galleria_borghese.webp',
     desc:'A compact, dazzling Bernini-and-Caravaggio collection inside a cardinal\u2019s garden villa. Mandatory timed entry — book as early as possible. Closed Mondays.', detail:'Cardinal Scipione Borghese, an avid and occasionally ruthless art collector, once reportedly had a rival\'s paintings confiscated so he could add them to his own collection. Several of Bernini\'s most dynamic sculptures were made specifically for Borghese while the artist was still in his early twenties.', tags:[]},
-  {id:'r5-2', name:'Villa Borghese gardens', cat:'park', dur:60, lat:41.9109, lng:12.4842, img:'https://www.stefanorometours.com/upload/CONF100/20230827/A_Guide_to_Villa_Borghese_Gardens_A_Tranquil_Retreat_in_the_Heart_of_Rome-tSa-550X280.jpg',
+  
+{id:'r5-2', name:'Villa Borghese gardens', cat:'park', dur:60, lat:41.9109, lng:12.4842, img:'https://www.stefanorometours.com/upload/CONF100/20230827/A_Guide_to_Villa_Borghese_Gardens_A_Tranquil_Retreat_in_the_Heart_of_Rome-tSa-550X280.jpg',
     desc:'Rome\u2019s central park, landscaped in the English style around the Borghese collection.', detail:'Rome\'s third-largest park, laid out in the early 1600s as the private grounds around Cardinal Borghese\'s villa and opened to the public in 1903. It includes a small artificial lake, a replica of the Globe Theatre, and Rome\'s zoo, the Bioparco.', tags:[]},
-  {id:'r5-3', name:'Lunch near Villa Borghese', cat:'food', dur:60, lat:41.9080, lng:12.4850,
+  
+{id:'r5-3', name:'Lunch near Villa Borghese', cat:'food', dur:60, lat:41.9080, lng:12.4850,
     desc:'Casual lunch break before the afternoon crosstown push.', tags:[]},
-  {id:'r5-4', name:'Santa Maria della Vittoria', cat:'church', dur:18, lat:41.9042, lng:12.4948, img:'https://www.walksinrome.com/uploads/2/5/1/0/25107996/nave-church-of-santa-maria-della-vittoria-rome_orig.jpg',
+  
+{id:'r5-4', name:'Santa Maria della Vittoria', cat:'church', dur:18, lat:41.9042, lng:12.4948, img:'https://www.walksinrome.com/uploads/2/5/1/0/25107996/nave-church-of-santa-maria-della-vittoria-rome_orig.jpg',
     desc:'Home to Bernini\u2019s Ecstasy of St. Teresa — Angels & Demons\u2019 "Altar of Fire." A quick stop since it\u2019s a bit out of the way.', detail:'A relatively modest church from the outside, holding one of Bernini\'s acknowledged masterpieces inside: the Ecstasy of St. Teresa, a marble sculpture so theatrical that critics have debated its meaning for centuries. Bernini even sculpted portraits of the Cornaro family who commissioned it, shown watching the scene from theater boxes on either side.', tags:['ad']},
-  {id:'r5-5', name:'Giardino degli Aranci (Aventine)', cat:'view', dur:55, lat:41.8853, lng:12.4795, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQMnkKWCZN2cKmoPOtdKxwl86XEalhb-qPTBvj91Ylz4QB06J9YMnlK5os&s=10',
-    desc:'Aventine Hill garden famous for Rome\u2019s "keyhole view" of St. Peter\u2019s dome, framed through a garden gate.', detail:'The garden\'s famous “keyhole view” — St. Peter\'s dome perfectly framed through the keyhole of the Knights of Malta\'s priory gate next door — is one of Rome\'s most photographed sights, and one of its most reliably surprising, since almost no one expects a random door to line up so precisely with a landmark over a mile away.', tags:[]},
-  {id:'r5-6', name:'Free time / more shopping', cat:'shop', dur:120, lat:41.8990, lng:12.4780,
+  
+{id:'r5-6', name:'Free time / more shopping', cat:'shop', dur:120, lat:41.8990, lng:12.4780,
     desc:'Open time — revisit a favorite spot, or keep exploring.', tags:[]},
-  {id:'r5-7', name:'Farewell Rome dinner', cat:'food', dur:90, lat:41.8930, lng:12.4820,
+  
+{id:'r5-5', name:'Giardino degli Aranci (Aventine)', cat:'view', dur:55, lat:41.8853, lng:12.4795, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQMnkKWCZN2cKmoPOtdKxwl86XEalhb-qPTBvj91Ylz4QB06J9YMnlK5os&s=10',
+    desc:'Aventine Hill garden famous for Rome\u2019s "keyhole view" of St. Peter\u2019s dome, framed through a garden gate.', detail:'The garden\'s famous “keyhole view” — St. Peter\'s dome perfectly framed through the keyhole of the Knights of Malta\'s priory gate next door — is one of Rome\'s most photographed sights, and one of its most reliably surprising, since almost no one expects a random door to line up so precisely with a landmark over a mile away.', tags:[]},
+  
+{id:'r5-7', name:'Farewell Rome dinner', cat:'food', dur:90, lat:41.8930, lng:12.4820,
     desc:'Last night in Rome — a favorite from earlier in the trip, or somewhere new.', tags:[]},
 ]},
 { id:6, city:'venice', title:'Travel & Arrival', start:'08:00', hotelBookend:false, stops:[
-  {id:'v6-1', name:'Train — Rome to Venice', cat:'travel', dur:225, lat:null, lng:null,
+{id:'v6-1', name:'Train — Rome to Venice', cat:'travel', dur:225, lat:45.4413, lng:12.3210,
     desc:'High-speed Frecciarossa/Italo, Roma Termini to Venezia Santa Lucia — direct, no transfer needed.', tags:[]},
-  {id:'v6-2', name:'__HOTEL_CHECKIN__', cat:'hotel', dur:20, lat:null, lng:null,
+  
+{id:'v6-2', name:'__HOTEL_CHECKIN__', cat:'hotel', dur:20, lat:null, lng:null,
     desc:'', tags:[]},
-  {id:'v6-3', name:'Wander near Rialto', cat:'landmark', dur:120, lat:45.4380, lng:12.3358, img:'https://www.venice-tourism.com/sites/default/files/styles/banner/public/rialto_e_il_suo_mercato_grande.jpg?itok=a9EQSTwi',
+  
+{id:'v6-3', name:'Wander near Rialto', cat:'landmark', dur:120, lat:45.4380, lng:12.3358, img:'https://www.venice-tourism.com/sites/default/files/styles/banner/public/rialto_e_il_suo_mercato_grande.jpg?itok=a9EQSTwi',
     desc:'Get your bearings around Venice\u2019s famous bridge and market district.', detail:'For nearly three centuries this was the only bridge across the Grand Canal, and the surrounding market has operated since at least the 11th century, making it one of the oldest continuously running marketplaces in Europe. The current stone bridge, completed in 1591, was chosen over a design submitted by Michelangelo.', tags:[]},
-  {id:'v6-4', name:'Dinner — Alla Madonna', cat:'food', dur:90, lat:45.4373, lng:12.3363,
+  
+{id:'v6-4', name:'Dinner — Alla Madonna', cat:'food', dur:90, lat:45.4373, lng:12.3363,
     desc:'Big, local, no-fuss trattoria near Rialto. No reservation, but can have a wait. Budget alt: All\u2019Arco or Cantina Do Mori (cicchetti bars).', tags:[]},
 ]},
 { id:7, city:'venice', title:'San Marco Core', start:'09:00', hotelBookend:true, stops:[
-  {id:'v7-1', name:'Piazza San Marco', cat:'landmark', dur:30, lat:45.4342, lng:12.3388, img:'https://upload.wikimedia.org/wikipedia/commons/1/17/Piazza_San_Marco_%28Venice%29_at_night-msu-2021-6449-.jpg',
+{id:'v7-1', name:'Piazza San Marco', cat:'landmark', dur:30, lat:45.4342, lng:12.3388, img:'https://upload.wikimedia.org/wikipedia/commons/1/17/Piazza_San_Marco_%28Venice%29_at_night-msu-2021-6449-.jpg',
     desc:'Venice\u2019s grand civic square — Napoleon reportedly called it "the drawing room of Europe."', detail:'Napoleon supposedly called it “the finest drawing room in Europe” after his troops occupied the city in 1797. It\'s also one of the only parts of Venice that regularly floods during acqua alta, since it sits at one of the lowest points in the city.', tags:[]},
-  {id:'v7-2', name:'Basilica di San Marco', cat:'church', dur:60, lat:45.4345, lng:12.3397, img:'https://upload.wikimedia.org/wikipedia/commons/6/61/Venezia_Basilica_di_San_Marco_Fassade_2.jpg',
-    desc:'A Byzantine-domed basilica covered in gold mosaic, and the heart of the Assassin\u2019s Creed II map.', detail:'Built to house the smuggled remains of St. Mark the Evangelist, reportedly hidden under a layer of pork to get them past customs officials in Alexandria in 828 AD. Its glittering interior mosaics — covering roughly 8,000 square meters — are why it\'s nicknamed “Chiesa d\'Oro,” the Church of Gold.', tags:['ac']},
-  {id:'v7-3', name:'Doge\u2019s Palace', cat:'museum', dur:105, lat:45.4337, lng:12.3405,
-    desc:'Seat of Venetian political power for a thousand years. Pre-book tickets to skip the line.', detail:'For a thousand years this was the political nerve center of the Venetian Republic, connected to the adjacent prison by the enclosed Bridge of Sighs — supposedly named for the sighs of condemned prisoners catching their last glimpse of Venice through its windows. Casanova was once imprisoned here and made one of the only successful escapes in the prison\'s history.', tags:['ac']},
-  {id:'v7-4', name:'Campanile climb', cat:'view', dur:45, lat:45.4341, lng:12.3390, img:'https://visit-venice-italy.global.ssl.fastly.net/pics/campanile/saint-mark-campanile-bell-tower-venice-italy-13.jpg',
+  
+{id:'v7-4', name:'Campanile climb', cat:'view', dur:45, lat:45.4341, lng:12.3390, img:'https://visit-venice-italy.global.ssl.fastly.net/pics/campanile/saint-mark-campanile-bell-tower-venice-italy-13.jpg',
     desc:'St. Mark\u2019s bell tower — the best rooftop view over the city and lagoon.', detail:'The original bell tower stood for nearly a thousand years before collapsing completely in 1902 — with no injuries, since it gave locals enough warning to clear the square. It was rebuilt brick-by-brick to the original design and reopened exactly ten years later.', tags:[]},
-  {id:'v7-5', name:'Lunch — Rosso Pomodoro', cat:'food', dur:60, lat:45.4335, lng:12.3380,
+  
+{id:'v7-2', name:'Basilica di San Marco', cat:'church', dur:60, lat:45.4345, lng:12.3397, img:'https://upload.wikimedia.org/wikipedia/commons/6/61/Venezia_Basilica_di_San_Marco_Fassade_2.jpg',
+    desc:'A Byzantine-domed basilica covered in gold mosaic, and the heart of the Assassin\u2019s Creed II map.', detail:'Built to house the smuggled remains of St. Mark the Evangelist, reportedly hidden under a layer of pork to get them past customs officials in Alexandria in 828 AD. Its glittering interior mosaics — covering roughly 8,000 square meters — are why it\'s nicknamed “Chiesa d\'Oro,” the Church of Gold.', tags:['ac']},
+  
+{id:'v7-3', name:'Doge\u2019s Palace', cat:'museum', dur:105, lat:45.4337, lng:12.3405,
+    desc:'Seat of Venetian political power for a thousand years. Pre-book tickets to skip the line.', detail:'For a thousand years this was the political nerve center of the Venetian Republic, connected to the adjacent prison by the enclosed Bridge of Sighs — supposedly named for the sighs of condemned prisoners catching their last glimpse of Venice through its windows. Casanova was once imprisoned here and made one of the only successful escapes in the prison\'s history.', tags:['ac']},
+  
+{id:'v7-5', name:'Lunch — Rosso Pomodoro', cat:'food', dur:60, lat:45.4335, lng:12.3380,
     desc:'Reliable, casual chain pizzeria near San Marco.', tags:[]},
-  {id:'v7-6', name:'Shop & wander San Marco', cat:'shop', dur:105, lat:45.4350, lng:12.3375, img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0b/c2/35/5b/20160626-120721-largejpg.jpg?w=500&h=500&s=1',
+  
+{id:'v7-6', name:'Shop & wander San Marco', cat:'shop', dur:105, lat:45.4350, lng:12.3375, img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/0b/c2/35/5b/20160626-120721-largejpg.jpg?w=500&h=500&s=1',
     desc:'Browse the boutiques and lanes radiating out from the square.', tags:[]},
-  {id:'v7-7', name:'Dinner — Trattoria Da Marco Valla Fava', cat:'food', dur:90, lat:45.4360, lng:12.3370,
+  
+{id:'v7-7', name:'Dinner — Trattoria Da Marco Valla Fava', cat:'food', dur:90, lat:45.4360, lng:12.3370,
     desc:'Excellent seafood near San Marco. Can fill up — go early or expect a short wait.', tags:[]},
 ]},
 { id:8, city:'venice', title:'Castello + Dorsoduro (Part 1)', start:'09:30', hotelBookend:true, stops:[
-  {id:'v8-1', name:'Giardini della Biennale', cat:'park', dur:45, lat:45.4280, lng:12.3573, img:'https://bluecrowmedia.com/cdn/shop/articles/Sculpture_Garden_feature_image_copy.jpg?v=1688472824&width=1100',
+{id:'v8-1', name:'Giardini della Biennale', cat:'park', dur:45, lat:45.4280, lng:12.3573, img:'https://bluecrowmedia.com/cdn/shop/articles/Sculpture_Garden_feature_image_copy.jpg?v=1688472824&width=1100',
     desc:'A quiet Castello park hosting national pavilions during the Art Biennale (running through Nov 2026) — a good break from the San Marco crowds.', detail:'Laid out under Napoleon in the early 1800s, the gardens have hosted the Venice Biennale\'s national pavilions since 1895, making it one of the world\'s longest-running recurring art exhibitions. Each pavilion is architecturally distinct and effectively “owned” by its represented country — a strange, walkable map of national identity in miniature.', tags:[]},
-  {id:'v8-2', name:'Peggy Guggenheim Collection', cat:'museum', dur:75, lat:45.4310, lng:12.3316, img:'https://www.guggenheim-venice.it/site/assets/files/1179/pgc-exterior-2014_ph004-edited-sb.640x0.jpg',
+  
+{id:'v8-2', name:'Peggy Guggenheim Collection', cat:'museum', dur:75, lat:45.4310, lng:12.3316, img:'https://www.guggenheim-venice.it/site/assets/files/1179/pgc-exterior-2014_ph004-edited-sb.640x0.jpg',
     desc:'Peggy Guggenheim\u2019s own modern art collection, in her former Grand Canal home. Closed Tuesdays.', detail:'Peggy Guggenheim bought the unfinished 18th-century Palazzo Venier dei Leoni in 1949 and lived there until her death in 1979, amassing one of the most significant collections of early-to-mid-20th-century art in private hands. She was briefly married to the surrealist painter Max Ernst and gave Jackson Pollock his first solo show.', tags:[]},
-  {id:'v8-3', name:'Lunch — Osteria al Squero', cat:'food', dur:60, lat:45.4318, lng:12.3255, img:'https://media.spottedbylocals.com/spot/osteria-al-squero-venice-by-annamaria-bergamo.jpg',
+  
+{id:'v8-3', name:'Lunch — Osteria al Squero', cat:'food', dur:60, lat:45.4318, lng:12.3255, img:'https://media.spottedbylocals.com/spot/osteria-al-squero-venice-by-annamaria-bergamo.jpg',
     desc:'Cicchetti bar overlooking a working gondola workshop. Standing room, no reservation.', tags:[]},
-  {id:'v8-4', name:'Santa Maria della Salute', cat:'church', dur:45, lat:45.4310, lng:12.3355, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7NdIX7TZzhDmpRT1-kqJpqNL7suUjU_jDAcaNN3-FtA&s=10',
-    desc:'A Baroque church built as a votive offering after the 1630 plague, guarding the mouth of the Grand Canal.', detail:'Built as a votive offering after the plague of 1630 killed roughly a third of Venice\'s population, with construction beginning the same year the city was declared plague-free. Every November 21st, a temporary pontoon bridge is still built across the Grand Canal so residents can walk here for the Feast of the Madonna della Salute.', tags:[]},
-  {id:'v8-5', name:'Zattere promenade', cat:'view', dur:45, lat:45.4290, lng:12.3280, img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/14/16/ec/7e/la-promenade-au-zattere.jpg?w=1200&h=900&s=1',
+  
+{id:'v8-5', name:'Zattere promenade', cat:'view', dur:45, lat:45.4290, lng:12.3280, img:'https://dynamic-media-cdn.tripadvisor.com/media/photo-o/14/16/ec/7e/la-promenade-au-zattere.jpg?w=1200&h=900&s=1',
     desc:'Venice\u2019s longest uninterrupted waterfront walk, facing the Giudecca canal — best around sunset.', detail:'Historically the city\'s timber and salt docks, the name comes from the rafts (zattere) once used to float lumber down from the mainland. It faces the wide Giudecca Canal, traditionally where Venice\'s largest ships could dock — today it\'s one of the best places in the city to watch the sunset without a crowd.', tags:[]},
-  {id:'v8-6', name:'Wander & shop Dorsoduro', cat:'shop', dur:150, lat:45.4315, lng:12.3300, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRiNQ23qZsaV6yucnThYWqO6GxRkA9jVrcknlgs7P9wFn_KBYyWuaJ9OkE&s=10',
+  
+{id:'v8-6', name:'Wander & shop Dorsoduro', cat:'shop', dur:150, lat:45.4315, lng:12.3300, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRiNQ23qZsaV6yucnThYWqO6GxRkA9jVrcknlgs7P9wFn_KBYyWuaJ9OkE&s=10',
     desc:'Venice\u2019s most local, least touristy sestiere.', tags:[]},
-  {id:'v8-7', name:'Dinner — Antiche Carampane', cat:'food', dur:90, lat:45.4368, lng:12.3315,
+  
+{id:'v8-4', name:'Santa Maria della Salute', cat:'church', dur:45, lat:45.4310, lng:12.3355, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ7NdIX7TZzhDmpRT1-kqJpqNL7suUjU_jDAcaNN3-FtA&s=10',
+    desc:'A Baroque church built as a votive offering after the 1630 plague, guarding the mouth of the Grand Canal.', detail:'Built as a votive offering after the plague of 1630 killed roughly a third of Venice\'s population, with construction beginning the same year the city was declared plague-free. Every November 21st, a temporary pontoon bridge is still built across the Grand Canal so residents can walk here for the Feast of the Madonna della Salute.', tags:[]},
+  
+{id:'v8-7', name:'Dinner — Antiche Carampane', cat:'food', dur:90, lat:45.4368, lng:12.3315,
     desc:'Classic Venetian fine dining, hidden with no sign outside. Reservation required.', tags:[]},
 ]},
 { id:9, city:'venice', title:'Accademia, Ca\u2019 Rezzonico & Cannaregio', start:'09:30', hotelBookend:true, stops:[
-  {id:'v9-1', name:'Gallerie dell\u2019Accademia', cat:'museum', dur:105, lat:45.4318, lng:12.3288,
-    desc:'The world\u2019s largest collection of Venetian painting. Closed Mondays.', tags:[]},
-  {id:'v9-2', name:'Ca\u2019 Rezzonico', cat:'museum', dur:75, lat:45.4342, lng:12.3286, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNCMLZr0F5O3wOpSMq7AQDfiZiaeo_ybsBWJOUyLVP5dtzieopRVN-kyfA&s=10',
+{id:'v9-2', name:'Ca\u2019 Rezzonico', cat:'museum', dur:75, lat:45.4342, lng:12.3286, img:'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNCMLZr0F5O3wOpSMq7AQDfiZiaeo_ybsBWJOUyLVP5dtzieopRVN-kyfA&s=10',
     desc:'A Grand Canal palace preserved as an 18th-century Venetian home. Closed Tuesdays.', detail:'An unfinished project for over a century — construction stalled when the original owning family ran out of money, and it was only completed decades later once a new banking family bought the palace. The English poet Robert Browning died in the building in 1889 while visiting his son, who lived there.', tags:[]},
-  {id:'v9-3', name:'Lunch near the Accademia bridge', cat:'food', dur:60, lat:45.4330, lng:12.3290,
+  
+{id:'v9-1', name:'Gallerie dell\u2019Accademia', cat:'museum', dur:105, lat:45.4318, lng:12.3288,
+    desc:'The world\u2019s largest collection of Venetian painting. Closed Mondays.', tags:[]},
+  
+{id:'v9-3', name:'Lunch near the Accademia bridge', cat:'food', dur:60, lat:45.4330, lng:12.3290,
     desc:'Casual sit-down before the walk north to Cannaregio.', tags:[]},
-  {id:'v9-4', name:'Wander Cannaregio + Jewish Ghetto', cat:'landmark', dur:150, lat:45.4444, lng:12.3282, img:'https://imagesofvenice.com/wp-content/uploads/2019/08/Ghetto_Nuovo_Aerial-1-1024x539.jpg',
+  
+{id:'v9-4', name:'Wander Cannaregio + Jewish Ghetto', cat:'landmark', dur:150, lat:45.4444, lng:12.3282, img:'https://imagesofvenice.com/wp-content/uploads/2019/08/Ghetto_Nuovo_Aerial-1-1024x539.jpg',
     desc:'Venice\u2019s oldest Jewish quarter — origin of the word "ghetto" — and one of the city\u2019s least touristy neighborhoods.', detail:'Established in 1516, this was the first neighborhood in the world to be called a “ghetto” — the word likely comes from the Venetian getto, referring to a nearby foundry. Jewish residents were legally confined here at night for over 250 years, yet the area became a center of Jewish scholarship and printing across Europe.', tags:[]},
-  {id:'v9-5', name:'Cicchetti crawl dinner', cat:'food', dur:120, lat:45.4440, lng:12.3280,
+  
+{id:'v9-5', name:'Cicchetti crawl dinner', cat:'food', dur:120, lat:45.4440, lng:12.3280,
     desc:'Bar-hop through Cannaregio\u2019s cicchetti bars — a few euros per bite and glass.', tags:[]},
 ]},
 { id:10, city:'venice', title:'Murano + Burano Day Trip', start:'09:00', hotelBookend:true, stops:[
-  {id:'v10-1', name:'Vaporetto to Murano', cat:'boat', dur:45, lat:45.4590, lng:12.3505, img:'https://q-xx.bstatic.com/xdata/images/xphoto/max500/574832447.jpg?k=e15d5024dad331874c192a1d9356d0f958052c1dff2a6810b09623f6480c6da7&o=',
+{id:'v10-1', name:'Vaporetto to Murano', cat:'boat', dur:45, lat:45.4590, lng:12.3505, img:'https://q-xx.bstatic.com/xdata/images/xphoto/max500/574832447.jpg?k=e15d5024dad331874c192a1d9356d0f958052c1dff2a6810b09623f6480c6da7&o=',
     desc:'Water bus across the lagoon to the glassblowing island.', tags:[]},
-  {id:'v10-2', name:'Murano — glass wander', cat:'shop', dur:120, lat:45.4590, lng:12.3505, img:'https://ourlittlelifestyle.com/wp-content/uploads/2024/08/Murano-Glass-Blowing-Demonstration-Italy-10.jpg',
+  
+{id:'v10-2', name:'Murano — glass wander', cat:'shop', dur:120, lat:45.4590, lng:12.3505, img:'https://ourlittlelifestyle.com/wp-content/uploads/2024/08/Murano-Glass-Blowing-Demonstration-Italy-10.jpg',
     desc:'Venice\u2019s glassblowing island since 1291. Watch a demonstration, but treat the shopping as optional rather than essential.', detail:'Venice forcibly relocated its glassmakers here in 1291, officially to reduce fire risk in the city center, though it also let the Republic keep closer watch on a technology it guarded jealously — glassmakers were, for a time, forbidden to leave Venice at all, to prevent the craft\'s secrets from spreading.', tags:[]},
-  {id:'v10-3', name:'Vaporetto to Burano', cat:'boat', dur:45, lat:45.4852, lng:12.4163,
+  
+{id:'v10-3', name:'Vaporetto to Burano', cat:'boat', dur:45, lat:45.4852, lng:12.4163,
     desc:'Water bus onward to the rainbow-colored fishing island.', tags:[]},
-  {id:'v10-4', name:'Lunch — Trattoria al Gatto Nero', cat:'food', dur:60, lat:45.4852, lng:12.4163,
+  
+{id:'v10-4', name:'Lunch — Trattoria al Gatto Nero', cat:'food', dur:60, lat:45.4852, lng:12.4163,
     desc:'Well-regarded Burano seafood spot. Reservation recommended.', tags:[]},
-  {id:'v10-5', name:'Burano — colorful streets', cat:'landmark', dur:120, lat:45.4855, lng:12.4160, img:'https://as1.ftcdn.net/v2/jpg/01/24/27/38/1000_F_124273853_C0GEspW3qUudvpDjBw27SbburnjBQr6S.jpg',
+  
+{id:'v10-5', name:'Burano — colorful streets', cat:'landmark', dur:120, lat:45.4855, lng:12.4160, img:'https://as1.ftcdn.net/v2/jpg/01/24/27/38/1000_F_124273853_C0GEspW3qUudvpDjBw27SbburnjBQr6S.jpg',
     desc:'Famous for its rainbow-painted fishing houses. Arrive early, before the day-trip crowds.', detail:'Famous for lace-making since the 16th century as well as its rainbow houses, which — according to local tradition — were originally color-coded so fishermen could spot their own home through the lagoon fog. Homeowners today still need local government permission to repaint, choosing from an approved list of colors.', tags:[]},
-  {id:'v10-6', name:'Vaporetto back to Venice', cat:'boat', dur:45, lat:45.4380, lng:12.3358,
+  
+{id:'v10-6', name:'Vaporetto back to Venice', cat:'boat', dur:45, lat:45.4380, lng:12.3358,
     desc:'Return water bus to the historic center.', tags:[]},
-  {id:'v10-7', name:'Farewell Venice dinner', cat:'food', dur:120, lat:45.4375, lng:12.3360,
+  
+{id:'v10-7', name:'Farewell Venice dinner', cat:'food', dur:120, lat:45.4375, lng:12.3360,
     desc:'Last night in Venice — a canal-side spot of your choice.', tags:[]},
 ]},
 ];
@@ -705,12 +888,164 @@ const DAYS = [
 /* =========================================================
    STATE
    ========================================================= */
+const MOVABLE_CATS = ['landmark','museum','church','park','food','shop','view'];
+const MODE_ICON = { walk:'🚶', vaporetto:'🚤', taxi:'🚕', boat:'🚤' };
+const MODE_LABEL = { walk:'walk', vaporetto:'vaporetto', taxi:'taxi/metro', boat:'boat shuttle' };
+
+// Flat lookup so any stop can be found regardless of which day currently "owns" it —
+// needed once stops can move between days or sit in the bin.
+const STOPS_BY_ID = {};
+DAYS.forEach(d => d.stops.forEach(s => { STOPS_BY_ID[s.id] = s; }));
+
+const DEFAULT_ORDERS = {};
+DAYS.forEach(d => { DEFAULT_ORDERS[d.id] = d.stops.map(s => s.id); });
+
+const STORAGE_KEY = 'romeVeniceTrip_v3';
+const GITHUB_CONFIG_KEY = 'romeVeniceTrip_githubConfig';
+
 const state = {
   currentDayIndex: 0,
-  orders: {}, // dayId -> array of stop ids in current order
+  currentView: 'days', // 'days' | 'bin' | 'info'
+  orders: {}, // dayId -> array of stop ids currently assigned to that day, in order
+  bin: [],    // array of stop ids removed from any day
   selectedVeniceHotel: 'ac',
+  undoStack: [], // array of {orders, bin} snapshots, most recent last
+  customCounter: 0,
+  github: { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null },
 };
-DAYS.forEach(d => { state.orders[d.id] = d.stops.map(s => s.id); });
+
+function utf8ToBase64(str){ return btoa(unescape(encodeURIComponent(str))); }
+function base64ToUtf8(str){ return decodeURIComponent(escape(atob(str.replace(/\n/g,'')))); }
+
+function loadGithubConfig(){
+  try{
+    const raw = localStorage.getItem(GITHUB_CONFIG_KEY);
+    if(raw){
+      const cfg = JSON.parse(raw);
+      Object.assign(state.github, cfg);
+    }
+  } catch(e){ /* ignore */ }
+}
+function saveGithubConfig(){
+  const { owner, repo, branch, path, token } = state.github;
+  try{ localStorage.setItem(GITHUB_CONFIG_KEY, JSON.stringify({ owner, repo, branch, path, token })); } catch(e){}
+}
+function githubConfigured(){
+  return !!(state.github.owner && state.github.repo && state.github.token);
+}
+
+async function fetchRemoteState(){
+  if(!githubConfigured()) return;
+  const { owner, repo, branch, path, token } = state.github;
+  try{
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}?ref=${branch}`, {
+      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json' }
+    });
+    if(res.status === 404){
+      state.github.status = 'connected'; state.github.error = null;
+      return; // no remote file yet — first save will create it
+    }
+    if(!res.ok){ throw new Error('GitHub GET failed: ' + res.status); }
+    const data = await res.json();
+    state.github.sha = data.sha;
+    const parsed = JSON.parse(base64ToUtf8(data.content));
+    if(parsed.orders) Object.assign(state.orders, parsed.orders);
+    if(Array.isArray(parsed.bin)) state.bin = parsed.bin;
+    if(parsed.selectedVeniceHotel && HOTELS[parsed.selectedVeniceHotel]) state.selectedVeniceHotel = parsed.selectedVeniceHotel;
+    if(parsed.customStops) Object.assign(STOPS_BY_ID, parsed.customStops);
+    if(typeof parsed.customCounter === 'number') state.customCounter = parsed.customCounter;
+    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
+  } catch(e){
+    state.github.status = 'error'; state.github.error = e.message || String(e);
+  }
+}
+
+let syncTimer = null;
+function scheduleGithubSync(){
+  if(!githubConfigured()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushRemoteState, 1200);
+}
+async function pushRemoteState(){
+  if(!githubConfigured()) return;
+  const { owner, repo, branch, path, token } = state.github;
+  const customStops = {};
+  Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
+  const payload = JSON.stringify({
+    orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
+    customStops, customCounter: state.customCounter
+  }, null, 2);
+  try{
+    const body = {
+      message: 'Update trip state — ' + new Date().toISOString(),
+      content: utf8ToBase64(payload),
+      branch
+    };
+    if(state.github.sha) body.sha = state.github.sha;
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodeURIComponent(path)}`, {
+      method: 'PUT',
+      headers: { Authorization: 'token ' + token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if(!res.ok){
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error('GitHub PUT failed: ' + res.status + (errBody.message ? ' — ' + errBody.message : ''));
+    }
+    const data = await res.json();
+    state.github.sha = data.content.sha;
+    state.github.status = 'connected'; state.github.error = null; state.github.lastSync = Date.now();
+  } catch(e){
+    state.github.status = 'error'; state.github.error = e.message || String(e);
+  }
+  updateSyncStatusUI();
+}
+function updateSyncStatusUI(){
+  const el = document.getElementById('sync-status');
+  if(!el) return;
+  if(!githubConfigured()){ el.textContent = 'Not connected.'; return; }
+  if(state.github.status === 'error'){ el.textContent = 'Error: ' + state.github.error; el.style.color = '#b23'; return; }
+  el.style.color = '';
+  const t = state.github.lastSync ? new Date(state.github.lastSync).toLocaleTimeString() : 'never yet';
+  el.textContent = 'Connected — last synced ' + t + '.';
+}
+
+function loadState(){
+  DAYS.forEach(d => { state.orders[d.id] = DEFAULT_ORDERS[d.id].slice(); });
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const saved = JSON.parse(raw);
+      if(saved.orders) Object.assign(state.orders, saved.orders);
+      if(Array.isArray(saved.bin)) state.bin = saved.bin;
+      if(saved.selectedVeniceHotel && HOTELS[saved.selectedVeniceHotel]) state.selectedVeniceHotel = saved.selectedVeniceHotel;
+      if(saved.customStops) Object.assign(STOPS_BY_ID, saved.customStops);
+      if(typeof saved.customCounter === 'number') state.customCounter = saved.customCounter;
+    }
+  } catch(e){ console.warn('Could not load saved trip state', e); }
+}
+function saveState(){
+  try{
+    const customStops = {};
+    Object.keys(STOPS_BY_ID).forEach(id => { if(id.startsWith('custom-')) customStops[id] = STOPS_BY_ID[id]; });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      orders: state.orders, bin: state.bin, selectedVeniceHotel: state.selectedVeniceHotel,
+      customStops, customCounter: state.customCounter
+    }));
+  } catch(e){ console.warn('Could not save trip state', e); }
+  scheduleGithubSync();
+}
+function pushUndo(){
+  state.undoStack.push(JSON.parse(JSON.stringify({ orders: state.orders, bin: state.bin })));
+  if(state.undoStack.length > 30) state.undoStack.shift();
+}
+function undo(){
+  const prev = state.undoStack.pop();
+  if(!prev) return;
+  state.orders = prev.orders;
+  state.bin = prev.bin;
+  saveState();
+  renderAll();
+}
 
 let dragSourceId = null;
 let leafletMap = null;
@@ -752,7 +1087,7 @@ function formatDur(mins){
 }
 function getDay(dayId){ return DAYS.find(d => d.id === dayId); }
 function getStop(day, id){
-  const raw = day.stops.find(s => s.id === id);
+  const raw = STOPS_BY_ID[id];
   if(raw && raw.name === '__HOTEL_CHECKIN__'){
     const hotel = HOTELS[state.selectedVeniceHotel];
     return Object.assign({}, raw, {
@@ -765,16 +1100,28 @@ function getStop(day, id){
   return raw;
 }
 function boatMinutes(km){
-  return Math.max(15, Math.round((km / 10 * 60) / 5) * 5);
+  return Math.max(10, Math.round((km / 11 * 60) / 5) * 5);
 }
-function transferMinutes(a, b){
-  // a/b are {lat,lng, __hotel?:bool}. Uses boat timing only when the hotel end is JW Marriott.
-  const hotel = HOTELS[state.selectedVeniceHotel];
+function taxiMinutes(km){
+  return Math.max(8, Math.round((km / 16 * 60) / 5) * 5);
+}
+function transferInfo(a, b, city){
+  // a/b are {lat,lng, __hotel?:bool}. Returns {minutes, mode}.
+  const hotel = getActiveHotel(city);
   const km = haversineKm(a.lat, a.lng, b.lat, b.lng);
   const involvesHotel = a.__hotel || b.__hotel;
-  if(involvesHotel && hotel.mode === 'boat') return boatMinutes(km);
-  let mins = (km / 4.2) * 60;
-  return Math.max(5, Math.round(mins / 5) * 5);
+
+  if(involvesHotel && hotel.mode === 'boat'){
+    return { minutes: boatMinutes(km), mode: 'boat' };
+  }
+  if(km <= 1.8){
+    const mins = Math.max(5, Math.round((km / 4.2 * 60) / 5) * 5);
+    return { minutes: mins, mode: 'walk' };
+  }
+  if(city === 'venice'){
+    return { minutes: boatMinutes(km), mode: 'vaporetto' };
+  }
+  return { minutes: taxiMinutes(km), mode: 'taxi' };
 }
 
 function computeSchedule(day){
@@ -786,30 +1133,31 @@ function computeSchedule(day){
   let trailTransfer = null;
 
   if(day.hotelBookend){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+    const hotel = getActiveHotel(day.city);
     prev = { lat: hotel.lat, lng: hotel.lng, __hotel: true };
   }
 
   order.forEach((id, idx) => {
     const stop = getStop(day, id);
-    let travel = 0;
+    let travel = 0, mode = null;
     if(prev && prev.lat != null && stop.lat != null){
-      travel = transferMinutes(prev, stop);
+      const info = transferInfo(prev, stop, day.city);
+      travel = info.minutes; mode = info.mode;
       t += travel;
-      if(idx === 0 && day.hotelBookend) leadTransfer = travel;
+      if(idx === 0 && day.hotelBookend) leadTransfer = info;
     }
     const startMin = t;
     t += stop.dur;
-    rows.push({ stop, start: startMin, end: t, travelBefore: (idx === 0 && day.hotelBookend) ? 0 : travel });
+    rows.push({ stop, start: startMin, end: t, travelBefore: (idx === 0 && day.hotelBookend) ? 0 : travel, travelMode: mode });
     prev = stop;
   });
 
   if(day.hotelBookend && rows.length){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+    const hotel = getActiveHotel(day.city);
     const last = rows[rows.length - 1].stop;
     if(last.lat != null){
-      trailTransfer = transferMinutes(last, { lat: hotel.lat, lng: hotel.lng, __hotel: true });
-      t += trailTransfer;
+      trailTransfer = transferInfo(last, { lat: hotel.lat, lng: hotel.lng, __hotel: true }, day.city);
+      t += trailTransfer.minutes;
     }
   }
 
@@ -839,28 +1187,40 @@ function renderDayPanel(){
   const panel = document.getElementById('daypanel');
   const sched = computeSchedule(day);
 
-  const hotelToggleHtml = day.city === 'venice' ? `
+  let hotelBarHtml = '';
+  if(day.city === 'venice'){
+    hotelBarHtml = `
     <div class="hotel-toggle">
       <span class="hotel-toggle-label">Staying at:</span>
       <button class="hotel-opt ${state.selectedVeniceHotel==='ac' ? 'active' : ''}" data-hotel="ac">AC Hotel Venezia</button>
       <button class="hotel-opt ${state.selectedVeniceHotel==='jw' ? 'active' : ''}" data-hotel="jw">JW Marriott (Isola delle Rose)</button>
-    </div>` : '';
+    </div>`;
+  } else {
+    hotelBarHtml = `
+    <div class="hotel-toggle rome-bar">
+      <span class="hotel-toggle-label">Staying at:</span>
+      <span class="hotel-opt active" style="cursor:default;">${ROME_HOTEL.name}</span>
+    </div>`;
+  }
 
   panel.innerHTML = `
     <div class="daypanel-head">
       <h2>Day ${day.id} — ${day.title}</h2>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <span class="day-city-tag ${day.city}">${day.city === 'rome' ? 'Rome' : 'Venice'}</span>
+        <button class="reset-btn" id="add-location-btn">+ Add location</button>
+        <button class="reset-btn" id="optimize-order" title="Reorder stops to minimize walking distance">✨ Optimize route</button>
         <button class="reset-btn" id="reset-order">Reset order</button>
       </div>
     </div>
-    ${hotelToggleHtml}
+    ${hotelBarHtml}
     <div class="daypanel-body ${day.city}-panel">
       <div class="schedule" id="schedule-list"></div>
       <div class="mappanel">
         <div id="map"></div>
         <div class="map-legend">
           <span><span class="legend-dot" style="background:${day.city === 'rome' ? '#C1502E' : '#2E6E71'}"></span> Stop, in order</span>
+          <span>🚶 walk</span><span>🚤 vaporetto/boat</span><span>🚕 taxi/metro</span>
           <span>⚔ Assassin's Creed</span>
           <span>📖 Angels &amp; Demons</span>
         </div>
@@ -869,14 +1229,27 @@ function renderDayPanel(){
   `;
 
   document.getElementById('reset-order').addEventListener('click', () => {
-    state.orders[day.id] = day.stops.map(s => s.id);
+    pushUndo();
+    const current = state.orders[day.id];
+    const restored = DEFAULT_ORDERS[day.id].filter(id => current.includes(id));
+    const extras = current.filter(id => !DEFAULT_ORDERS[day.id].includes(id));
+    state.orders[day.id] = [...restored, ...extras];
+    saveState();
     renderDayPanel();
+    updateUndoButton();
   });
+
+  document.getElementById('optimize-order').addEventListener('click', () => {
+    optimizeDay(day);
+  });
+
+  document.getElementById('add-location-btn').addEventListener('click', () => openAddLocationForm(day.id));
 
   if(day.city === 'venice'){
     panel.querySelectorAll('.hotel-opt').forEach(btn => {
       btn.addEventListener('click', () => {
         state.selectedVeniceHotel = btn.dataset.hotel;
+        saveState();
         renderDayPanel();
       });
     });
@@ -892,12 +1265,11 @@ function renderScheduleList(day, sched){
   list.innerHTML = '';
   let mapOrder = 0;
 
-  if(day.hotelBookend && leadTransfer != null){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+  if(day.hotelBookend && leadTransfer){
+    const hotel = getActiveHotel(day.city);
     const conn = document.createElement('div');
     conn.className = 'travel-connector';
-    const icon = hotel.mode === 'boat' ? '🚤' : '🚶';
-    conn.innerHTML = icon + ' Depart ' + hotel.name + ', ~' + leadTransfer + ' min ' + (hotel.mode === 'boat' ? 'boat ride' : 'walk');
+    conn.innerHTML = MODE_ICON[leadTransfer.mode] + ' Depart ' + hotel.name + ', ~' + leadTransfer.minutes + ' min ' + MODE_LABEL[leadTransfer.mode];
     list.appendChild(conn);
   }
 
@@ -905,7 +1277,8 @@ function renderScheduleList(day, sched){
     if(idx > 0 && row.travelBefore > 0){
       const conn = document.createElement('div');
       conn.className = 'travel-connector';
-      conn.innerHTML = '<span class="walk-icon">🚶</span> ~' + row.travelBefore + ' min walk';
+      const mode = row.travelMode || 'walk';
+      conn.innerHTML = MODE_ICON[mode] + ' ~' + row.travelBefore + ' min ' + MODE_LABEL[mode];
       list.appendChild(conn);
     }
 
@@ -926,6 +1299,17 @@ function renderScheduleList(day, sched){
       ? `<div class="stop-illustration has-img"><img src="${s.img}" alt="${s.name}" loading="lazy" onerror="this.parentElement.classList.remove('has-img');this.parentElement.innerHTML='${ICONS[s.cat] || '📍'}';"></div>`
       : `<div class="stop-illustration">${ICONS[s.cat] || '📍'}</div>`;
 
+    const movable = MOVABLE_CATS.includes(s.cat);
+    const dayOptionsHtml = DAYS.filter(d => d.id !== day.id)
+      .map(d => `<option value="${d.id}">D${d.id} — ${d.title}</option>`).join('');
+    const manageHtml = movable ? `
+      <select class="move-to-day" title="Move to another day">
+        <option value="">Move to…</option>
+        ${dayOptionsHtml}
+      </select>
+      <button class="bin-btn" title="Remove to bin">🗑</button>
+    ` : '';
+
     card.innerHTML = `
       ${numberBadgeHtml}
       ${illustrationHtml}
@@ -938,6 +1322,7 @@ function renderScheduleList(day, sched){
         <p class="stop-name">${s.name}</p>
         <p class="stop-desc">${s.desc}</p>
         <div class="tag-row">${tagsHtml}</div>
+        ${manageHtml ? `<div class="manage-row">${manageHtml}</div>` : ''}
       </div>
       <div class="stop-controls">
         <span class="drag-handle" title="Drag to reorder">⠿</span>
@@ -949,6 +1334,19 @@ function renderScheduleList(day, sched){
     card.querySelector('.move-up').addEventListener('click', (e) => { e.stopPropagation(); moveStop(day, s.id, -1); });
     card.querySelector('.move-down').addEventListener('click', (e) => { e.stopPropagation(); moveStop(day, s.id, 1); });
     card.querySelector('.drag-handle').addEventListener('click', (e) => e.stopPropagation());
+
+    if(movable){
+      const sel = card.querySelector('.move-to-day');
+      sel.addEventListener('click', e => e.stopPropagation());
+      sel.addEventListener('change', e => {
+        e.stopPropagation();
+        const targetId = parseInt(e.target.value, 10);
+        if(targetId) moveToDay(day, s.id, targetId);
+      });
+      const binBtn = card.querySelector('.bin-btn');
+      binBtn.addEventListener('click', (e) => { e.stopPropagation(); removeToBin(day, s.id); });
+    }
+
     card.addEventListener('click', () => openModal(day, s, row));
 
     card.addEventListener('dragstart', e => {
@@ -983,12 +1381,11 @@ function renderScheduleList(day, sched){
     list.appendChild(card);
   });
 
-  if(day.hotelBookend && trailTransfer != null){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+  if(day.hotelBookend && trailTransfer){
+    const hotel = getActiveHotel(day.city);
     const conn = document.createElement('div');
     conn.className = 'travel-connector';
-    const icon = hotel.mode === 'boat' ? '🚤' : '🚶';
-    conn.innerHTML = icon + ' Return to ' + hotel.name + ', ~' + trailTransfer + ' min — arrive ~' + formatTime(returnTime);
+    conn.innerHTML = MODE_ICON[trailTransfer.mode] + ' Return to ' + hotel.name + ', ~' + trailTransfer.minutes + ' min ' + MODE_LABEL[trailTransfer.mode] + ' — arrive ~' + formatTime(returnTime);
     list.appendChild(conn);
   }
 
@@ -1005,8 +1402,11 @@ function moveStop(day, id, delta){
   const idx = order.indexOf(id);
   const newIdx = idx + delta;
   if(newIdx < 0 || newIdx >= order.length) return;
+  pushUndo();
   [order[idx], order[newIdx]] = [order[newIdx], order[idx]];
+  saveState();
   renderDayPanel();
+  updateUndoButton();
 }
 
 function reorder(day, draggedId, targetId, before){
@@ -1014,11 +1414,99 @@ function reorder(day, draggedId, targetId, before){
   const order = state.orders[day.id];
   const fromIdx = order.indexOf(draggedId);
   if(fromIdx === -1) return;
+  pushUndo();
   order.splice(fromIdx, 1);
   let toIdx = order.indexOf(targetId);
   if(!before) toIdx += 1;
   order.splice(toIdx, 0, draggedId);
+  saveState();
   renderDayPanel();
+  updateUndoButton();
+}
+
+function removeToBin(day, id){
+  pushUndo();
+  state.orders[day.id] = state.orders[day.id].filter(x => x !== id);
+  if(!state.bin.includes(id)) state.bin.push(id);
+  saveState();
+  renderDayPanel();
+  updateUndoButton();
+}
+
+function restoreFromBin(id, targetDayId){
+  pushUndo();
+  state.bin = state.bin.filter(x => x !== id);
+  state.orders[targetDayId].push(id);
+  saveState();
+  renderAll();
+  updateUndoButton();
+}
+
+function moveToDay(day, id, targetDayId){
+  pushUndo();
+  state.orders[day.id] = state.orders[day.id].filter(x => x !== id);
+  state.orders[targetDayId].push(id);
+  saveState();
+  renderDayPanel();
+  updateUndoButton();
+}
+
+function optimizeDay(day){
+  pushUndo();
+  const order = state.orders[day.id];
+  const withCoords = order.filter(id => { const s = getStop(day, id); return s.lat != null; });
+  const withoutCoords = order.filter(id => { const s = getStop(day, id); return s.lat == null; });
+
+  if(withCoords.length > 1){
+    let startPoint;
+    let remaining = withCoords.slice();
+    const optimized = [];
+
+    if(day.hotelBookend){
+      const hotel = getActiveHotel(day.city);
+      startPoint = { lat: hotel.lat, lng: hotel.lng };
+    } else {
+      // no fixed hotel start this day — anchor on the current first stop, optimize the rest around it
+      const anchorId = remaining.shift();
+      optimized.push(anchorId);
+      const anchorStop = getStop(day, anchorId);
+      startPoint = { lat: anchorStop.lat, lng: anchorStop.lng };
+    }
+
+    let current = startPoint;
+    while(remaining.length){
+      let bestIdx = 0, bestDist = Infinity;
+      remaining.forEach((id, i) => {
+        const s = getStop(day, id);
+        const d = haversineKm(current.lat, current.lng, s.lat, s.lng);
+        if(d < bestDist){ bestDist = d; bestIdx = i; }
+      });
+      const nextId = remaining.splice(bestIdx, 1)[0];
+      optimized.push(nextId);
+      const nextStop = getStop(day, nextId);
+      current = { lat: nextStop.lat, lng: nextStop.lng };
+    }
+    state.orders[day.id] = [...withoutCoords, ...optimized];
+  }
+
+  saveState();
+  renderDayPanel();
+  updateUndoButton();
+}
+
+function resetEntireTrip(){
+  if(!confirm('Reset the whole trip? This restores every day to the original plan and empties the bin. This cannot be undone with the Undo button.')) return;
+  DAYS.forEach(d => { state.orders[d.id] = DEFAULT_ORDERS[d.id].slice(); });
+  state.bin = [];
+  state.undoStack = [];
+  saveState();
+  renderAll();
+  updateUndoButton();
+}
+
+function updateUndoButton(){
+  const btn = document.getElementById('undo-btn');
+  if(btn) btn.disabled = state.undoStack.length === 0;
 }
 
 /* =========================================================
@@ -1042,7 +1530,7 @@ function renderMap(day, sched){
   let order = 0;
 
   if(day.hotelBookend){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+    const hotel = getActiveHotel(day.city);
     const hotelIcon = L.divIcon({
       className: '',
       html: '<div class="map-pin ' + day.city + ' hotel-pin"><span>' + (hotel.mode === 'boat' ? '🚤' : '🏨') + '</span></div>',
@@ -1070,7 +1558,7 @@ function renderMap(day, sched){
   });
 
   if(day.hotelBookend){
-    const hotel = HOTELS[state.selectedVeniceHotel];
+    const hotel = getActiveHotel(day.city);
     pts.push([hotel.lat, hotel.lng]);
   }
 
@@ -1093,8 +1581,9 @@ function renderInfo(){
     <div class="infocard">
       <h3>Hotels</h3>
       <p><b>Rome:</b> The Tribune, JdV by Hyatt — near the Spanish Steps / Via Veneto.</p>
-      <p><b>Venice — Option A:</b> AC Hotel Venezia by Marriott, Santa Croce near Piazzale Roma. Walkable to most sights, moderate price.</p>
-      <p><b>Venice — Option B:</b> JW Marriott Venice Resort &amp; Spa, a private-island resort (Isola delle Rose). Luxury and quiet, but every outing is a ~15–20 min boat shuttle each way. Use the "Staying at" toggle on any Venice day to see how it shifts your schedule.</p>
+      <p><b>Venice — moderate:</b> AC Hotel Venezia by Marriott, Santa Croce near Piazzale Roma. Walkable to most sights.</p>
+      <p><b>Venice — luxury:</b> JW Marriott Venice Resort & Spa, a private-island resort (Isola delle Rose). Every outing is a ~15\u201320 min boat shuttle each way.</p>
+      <p>Use the "Staying at" toggle on any Venice day to see how each option shifts your schedule.</p>
     </div>
     <div class="infocard">
       <h3>Weather (late Sept / early Oct)</h3>
@@ -1137,9 +1626,66 @@ function renderInfo(){
     </div>
     <div class="infocard">
       <h3>How to use this page</h3>
-      <p>Drag a stop card (desktop) or use the ▲▼ buttons (any device) to reorder a day. Times and the map route recalculate automatically. On Venice days, use the "Staying at" toggle to compare AC Hotel Venezia vs. JW Marriott — travel time to/from the hotel updates on both the schedule and the map. Hit "Reset order" to return to the suggested plan.</p>
+      <p>Drag a stop card (desktop) or use the ▲▼ buttons (any device) to reorder a day. "Move to…" reassigns a stop to a different day; 🗑 sends it to the Bin tab, where you can restore it anywhere. "✨ Optimize route" reorders a day's stops to minimize walking distance. Use "↺ Undo" (top of page) to step back through your last ~30 changes.</p>
+    </div>
+    <div class="infocard">
+      <h3>Your changes are saved automatically</h3>
+      <p>Every reorder, bin, move, or hotel choice is saved to this browser's local storage — it'll still be here next time you open the site on this device. It does <b>not</b> sync between devices or browsers on its own — see "Site-wide sync" below to fix that.</p>
+      <button class="reset-btn" id="reset-all-btn" style="margin-top:8px;">Reset entire trip to default</button>
+    </div>
+    <div class="infocard" style="grid-column:1/-1;">
+      <h3>Site-wide sync (GitHub)</h3>
+      <p>Since this is a single-user site, changes can be written straight back into your GitHub repo — the canonical copy lives in a small <code>trip-state.json</code> file alongside <code>index.html</code>, and every device that loads the site with sync configured will read and write the same file. GitHub Pages will show the update within a minute or two of each save.</p>
+      <p><b>Security note:</b> the token below is stored only in this browser's local storage and used only to call GitHub's API directly from your browser — it never touches any third-party server. Still, use a <b>fine-grained</b> personal access token scoped to <i>only this one repo</i> with <i>Contents: read and write</i> permission — not a broad classic token. Anyone with access to this browser (or its local storage) could use the token, so don't set this up on a shared or public device.</p>
+      <div class="sync-form">
+        <input type="text" id="gh-owner" placeholder="GitHub username" />
+        <input type="text" id="gh-repo" placeholder="Repo name" />
+        <input type="text" id="gh-branch" placeholder="Branch (default: main)" />
+        <input type="text" id="gh-path" placeholder="File path (default: trip-state.json)" />
+        <input type="password" id="gh-token" placeholder="Fine-grained personal access token" />
+      </div>
+      <button class="reset-btn" id="gh-save-btn" style="margin-top:8px;">Save & connect</button>
+      <button class="reset-btn" id="gh-sync-now-btn" style="margin-top:8px;">Sync now</button>
+      <button class="reset-btn" id="gh-disconnect-btn" style="margin-top:8px;">Disconnect</button>
+      <p id="sync-status" style="margin-top:8px; font-family:'IBM Plex Mono', monospace; font-size:12px;">Not connected.</p>
     </div>
   `;
+
+  document.getElementById('reset-all-btn').addEventListener('click', resetEntireTrip);
+
+  document.getElementById('gh-owner').value = state.github.owner;
+  document.getElementById('gh-repo').value = state.github.repo;
+  document.getElementById('gh-branch').value = state.github.branch;
+  document.getElementById('gh-path').value = state.github.path;
+  document.getElementById('gh-token').value = state.github.token;
+  updateSyncStatusUI();
+
+  document.getElementById('gh-save-btn').addEventListener('click', async () => {
+    state.github.owner = document.getElementById('gh-owner').value.trim();
+    state.github.repo = document.getElementById('gh-repo').value.trim();
+    state.github.branch = document.getElementById('gh-branch').value.trim() || 'main';
+    state.github.path = document.getElementById('gh-path').value.trim() || 'trip-state.json';
+    state.github.token = document.getElementById('gh-token').value.trim();
+    saveGithubConfig();
+    document.getElementById('sync-status').textContent = 'Connecting…';
+    await fetchRemoteState();
+    renderAll();
+    updateSyncStatusUI();
+  });
+  document.getElementById('gh-sync-now-btn').addEventListener('click', async () => {
+    document.getElementById('sync-status').textContent = 'Syncing…';
+    await pushRemoteState();
+  });
+  document.getElementById('gh-disconnect-btn').addEventListener('click', () => {
+    state.github = { owner:'', repo:'', branch:'main', path:'trip-state.json', token:'', sha:null, status:'disconnected', lastSync:null, error:null };
+    localStorage.removeItem(GITHUB_CONFIG_KEY);
+    document.getElementById('gh-owner').value = '';
+    document.getElementById('gh-repo').value = '';
+    document.getElementById('gh-branch').value = '';
+    document.getElementById('gh-path').value = '';
+    document.getElementById('gh-token').value = '';
+    updateSyncStatusUI();
+  });
 }
 
 /* =========================================================
@@ -1180,29 +1726,127 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* =========================================================
+   BIN VIEW
+   ========================================================= */
+function renderBin(){
+  const el = document.getElementById('bin-list');
+  if(!el) return;
+  if(state.bin.length === 0){
+    el.innerHTML = `<p style="padding:20px 22px; color:var(--ink-soft); font-size:14px;">Nothing in the bin. Remove a stop from any day (the 🗑 button on landmarks, museums, food, shopping, etc.) and it'll show up here to restore later.</p>`;
+    return;
+  }
+  el.innerHTML = '';
+  state.bin.forEach(id => {
+    const s = STOPS_BY_ID[id];
+    if(!s) return;
+    const row = document.createElement('div');
+    row.className = 'bin-row';
+    const dayOptions = DAYS.map(d => `<option value="${d.id}">D${d.id} — ${d.title}</option>`).join('');
+    row.innerHTML = `
+      <div class="stop-illustration">${ICONS[s.cat] || '📍'}</div>
+      <div class="stop-main">
+        <p class="stop-name">${s.name}</p>
+        <p class="stop-desc">${s.desc}</p>
+      </div>
+      <div class="manage-row">
+        <select class="restore-to-day">${dayOptions}</select>
+        <button class="restore-btn">Restore</button>
+      </div>
+    `;
+    row.querySelector('.restore-btn').addEventListener('click', () => {
+      const targetDayId = parseInt(row.querySelector('.restore-to-day').value, 10);
+      restoreFromBin(id, targetDayId);
+    });
+    el.appendChild(row);
+  });
+}
+
+/* =========================================================
+   ADD LOCATION
+   ========================================================= */
+function openAddLocationForm(defaultDayId){
+  const daySelect = document.getElementById('al-day');
+  daySelect.innerHTML = DAYS.map(d => `<option value="${d.id}" ${d.id===defaultDayId?'selected':''}>D${d.id} — ${d.title}</option>`).join('');
+  document.getElementById('add-location-form').reset();
+  daySelect.value = defaultDayId;
+  document.getElementById('add-location-overlay').classList.add('open');
+}
+function closeAddLocationForm(){
+  document.getElementById('add-location-overlay').classList.remove('open');
+}
+document.getElementById('add-location-close').addEventListener('click', closeAddLocationForm);
+document.getElementById('add-location-overlay').addEventListener('click', (e) => {
+  if(e.target.id === 'add-location-overlay') closeAddLocationForm();
+});
+document.getElementById('add-location-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = document.getElementById('al-name').value.trim();
+  const dayId = parseInt(document.getElementById('al-day').value, 10);
+  const cat = document.getElementById('al-cat').value;
+  const dur = parseInt(document.getElementById('al-dur').value, 10) || 60;
+  const lat = parseFloat(document.getElementById('al-lat').value);
+  const lng = parseFloat(document.getElementById('al-lng').value);
+  const desc = document.getElementById('al-desc').value.trim();
+  const detail = document.getElementById('al-detail').value.trim();
+  const img = document.getElementById('al-img').value.trim();
+  const tags = [];
+  if(document.getElementById('al-tag-ac').checked) tags.push('ac');
+  if(document.getElementById('al-tag-ad').checked) tags.push('ad');
+
+  if(!name || !desc || isNaN(lat) || isNaN(lng)){
+    alert('Please fill in name, description, and valid latitude/longitude.');
+    return;
+  }
+
+  pushUndo();
+  state.customCounter += 1;
+  const id = 'custom-' + state.customCounter;
+  const stop = { id, name, cat, dur, lat, lng, desc, tags };
+  if(detail) stop.detail = detail;
+  if(img) stop.img = img;
+  STOPS_BY_ID[id] = stop;
+  state.orders[dayId].push(id);
+  saveState();
+  closeAddLocationForm();
+  state.currentDayIndex = DAYS.findIndex(d => d.id === dayId);
+  renderAll();
+});
+
+/* =========================================================
    TOP-LEVEL VIEW SWITCH
    ========================================================= */
-document.getElementById('btn-view-days').addEventListener('click', () => {
-  document.getElementById('btn-view-days').classList.add('active');
-  document.getElementById('btn-view-info').classList.remove('active');
-  document.getElementById('view-days').classList.remove('hidden');
-  document.getElementById('view-info').classList.add('hidden');
-  setTimeout(() => { if(leafletMap) leafletMap.invalidateSize(); }, 50);
-});
-document.getElementById('btn-view-info').addEventListener('click', () => {
-  document.getElementById('btn-view-info').classList.add('active');
-  document.getElementById('btn-view-days').classList.remove('active');
-  document.getElementById('view-info').classList.remove('hidden');
-  document.getElementById('view-days').classList.add('hidden');
-});
+function setView(view){
+  state.currentView = view;
+  document.getElementById('btn-view-days').classList.toggle('active', view === 'days');
+  document.getElementById('btn-view-bin').classList.toggle('active', view === 'bin');
+  document.getElementById('btn-view-info').classList.toggle('active', view === 'info');
+  document.getElementById('view-days').classList.toggle('hidden', view !== 'days');
+  document.getElementById('view-bin').classList.toggle('hidden', view !== 'bin');
+  document.getElementById('view-info').classList.toggle('hidden', view !== 'info');
+  if(view === 'days') setTimeout(() => { if(leafletMap) leafletMap.invalidateSize(); }, 50);
+  if(view === 'bin') renderBin();
+}
+document.getElementById('btn-view-days').addEventListener('click', () => setView('days'));
+document.getElementById('btn-view-bin').addEventListener('click', () => setView('bin'));
+document.getElementById('btn-view-info').addEventListener('click', () => setView('info'));
+document.getElementById('undo-btn').addEventListener('click', undo);
 
 function renderAll(){
   renderTabs();
   renderDayPanel();
+  updateUndoButton();
 }
 
-renderAll();
-renderInfo();
+async function init(){
+  loadState();
+  loadGithubConfig();
+  if(githubConfigured()){
+    await fetchRemoteState();
+  }
+  renderAll();
+  renderInfo();
+}
+init();
 </script>
 </body>
 </html>
